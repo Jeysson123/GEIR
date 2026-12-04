@@ -46,6 +46,9 @@ export class BrowserClosedError extends Error {
     }
 }
 
+// The device-code field (login.microsoft.com/device), in the older and the newer page.
+const DEVICE_CODE = '#otc, input[name="otc"], input[autocomplete="one-time-code"]';
+
 const LOGIN_HOSTS = /(^|\.)login\.(microsoftonline\.com|live\.com|microsoft\.com)$/i;
 // Pages Microsoft sends you to after signing in when there is no return address.
 const LANDING_HOSTS = /(^|\.)(m365\.cloud\.microsoft|office\.com|microsoft365\.com|office365\.com)$/i;
@@ -77,6 +80,31 @@ async function typeInto(page: Page, selector: string, value: string): Promise<bo
     const field = page.locator(`${selector}:visible`).first();
     await field.fill(value, { timeout: 5000 }).catch(() => undefined);
     return (await field.inputValue({ timeout: 2000 }).catch(() => '')) === value;
+}
+
+// The "Next" / "Sign in" / "Continue" button. Microsoft's older pages use #idSIButton9 or an
+// <input type="submit">; the newer design uses a <button> with data-testid="primaryButton".
+const SUBMIT = '#idSIButton9:visible, button[data-testid="primaryButton"]:visible, button[type="submit"]:visible, input[type="submit"]:visible';
+
+/**
+ * Submits the screen: clicks its primary button, or presses Enter in the field just filled
+ * when no known button is there. Never throws: a missed click is retried on the next pass
+ * instead of ending the automatic sign-in.
+ */
+async function submit(page: Page, field?: string): Promise<void> {
+    const button = page.locator(SUBMIT).first();
+    if (await button.count().catch(() => 0)) {
+        const clicked = await button.click({ timeout: 3000 }).then(
+            () => true,
+            () => false
+        );
+        if (clicked) {
+            return;
+        }
+    }
+    if (field) {
+        await page.locator(`${field}:visible`).first().press('Enter', { timeout: 3000 }).catch(() => undefined);
+    }
 }
 
 async function text(page: Page, selector: string): Promise<string> {
@@ -231,10 +259,10 @@ async function signInSteps(page: Page, options: SignInOnPageOptions, deadline: n
                 if (/code (you entered )?(has )?expired|(is not|isn.t) valid|ha expirado|no es v[aá]lido/i.test(shown) && !(await visible(page, 'input[type="password"]'))) {
                     throw new Error(`Microsoft no aceptó el código: "${shown.slice(0, 160)}"`);
                 }
-                if (Date.now() - codeSentAt > 8000 && (await visible(page, '#otc'))) {
+                if (Date.now() - codeSentAt > 8000 && (await visible(page, DEVICE_CODE))) {
                     console.log('[MICROSOFT LOGIN] Escribiendo el código de dispositivo');
-                    if (await typeInto(page, '#otc', options.deviceCode)) {
-                        await page.click('#idSIButton9, input[type="submit"]').catch(() => undefined);
+                    if (await typeInto(page, DEVICE_CODE, options.deviceCode)) {
+                        await submit(page, DEVICE_CODE);
                     }
                     codeSentAt = Date.now();
                     await page.waitForTimeout(400).catch(() => undefined);
@@ -245,7 +273,7 @@ async function signInSteps(page: Page, options: SignInOnPageOptions, deadline: n
                     /are you trying to sign in|est[aá]s? intentando iniciar sesi[oó]n|intentas iniciar sesi[oó]n/i.test(shown)
                 ) {
                     console.log('[MICROSOFT LOGIN] Confirmando el inicio de sesión de la aplicación');
-                    await page.click('#idSIButton9, input[type="submit"]').catch(() => undefined);
+                    await submit(page);
                     confirmedAt = Date.now();
                     await page.waitForTimeout(400).catch(() => undefined);
                     continue;
@@ -287,19 +315,21 @@ async function signInSteps(page: Page, options: SignInOnPageOptions, deadline: n
                 });
                 const code = options.takeMfaCode?.();
                 if (code) {
-                    await page.fill('#idTxtBx_SAOTCC_OTC', code);
-                    await page.click('#idSubmit_SAOTCC_Continue');
+                    await page.fill('#idTxtBx_SAOTCC_OTC', code).catch(() => undefined);
+                    await page.click('#idSubmit_SAOTCC_Continue', { timeout: 3000 }).catch(() => submit(page, '#idTxtBx_SAOTCC_OTC'));
                 }
             } else if (
                 onLogin &&
                 ((await visible(page, '#idRichContext_DisplaySign, #idDiv_SAOTCAS_Title, #idDiv_SAOTCAS_Description')) ||
-                    (await visible(page, 'text=/Approve sign.in request|Aprobar (la )?solicitud de inicio de sesi/i')) ||
+                    (await visible(page, 'text=/Approve sign.in request|Aprobar (la )?solicitud de inicio de sesi|enter the number shown|(escribe|ingresa|introduce) el n[uú]mero/i')) ||
                     /\/SAS\/(BeginAuth|EndAuth)/i.test(url.pathname))
             ) {
                 // MFA by approval, usually with a number to type in Authenticator.
                 report({
                     kind: 'approve',
-                    number: (await text(page, '#idRichContext_DisplaySign, .displaySign')) || (await numberFromPage(page)),
+                    number:
+                        (await text(page, '#idRichContext_DisplaySign, .displaySign, [data-testid="displaySign"]')) ||
+                        (await numberFromPage(page)),
                     message:
                         (await text(page, '#idDiv_SAOTCAS_Description')) ||
                         'Aprueba la solicitud de inicio de sesión en Microsoft Authenticator.'
@@ -315,13 +345,13 @@ async function signInSteps(page: Page, options: SignInOnPageOptions, deadline: n
             } else if (onLogin && Date.now() - emailSentAt > 8000 && (await visible(page, 'input[type="email"]'))) {
                 console.log('[MICROSOFT LOGIN] Enviando correo');
                 if (await typeInto(page, 'input[type="email"]', options.username)) {
-                    await page.click('#idSIButton9, input[type="submit"]');
+                    await submit(page, 'input[type="email"]');
                 }
                 emailSentAt = Date.now();
             } else if (onLogin && Date.now() - passwordSentAt > 8000 && (await visible(page, 'input[type="password"]'))) {
                 console.log('[MICROSOFT LOGIN] Enviando contraseña');
                 if (await typeInto(page, 'input[type="password"]', options.password)) {
-                    await page.click('#idSIButton9, input[type="submit"]');
+                    await submit(page, 'input[type="password"]');
                 }
                 passwordSentAt = Date.now();
             } else if (

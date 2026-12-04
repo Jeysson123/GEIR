@@ -17,6 +17,7 @@ already know the answer: Azure DevOps, GitLab and OneDrive.
 | Requirement ↔ story pairs | Request IDs, labels and a work plan in business days, skipping weekends and holidays |
 | A change name | One single-sheet approval workbook per approver and the sprint list |
 | Nothing else | The approval e-mails as **drafts in your own Outlook**, each with its attachment. It never sends anything |
+| The switch *Ver historias que faltan* | The stories planned in the sprints from the GEIR's first story to its last that the GEIR does not have yet |
 | A branch name | Only the Maven and front-end projects touched by the commits of *this* change, compiled and placed in a `Deploy` folder next to the document |
 
 ## Try it
@@ -51,7 +52,7 @@ git-ignored and applied on top of `config/geir.config.json`.
 - **A failure never loses the document.** The original goes to the recycle bin only after the
   copy has been modified.
 
-Stack: Node.js, Express, TypeScript, React, Playwright, Microsoft Graph. `npm test` runs 32 unit
+Stack: Node.js, Express, TypeScript, React, Playwright, Microsoft Graph. `npm test` runs 36 unit
 tests.
 
 Everything else (layers, files, flows, security, configuration, API and deployment):

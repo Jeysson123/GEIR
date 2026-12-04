@@ -14,6 +14,7 @@ import { Session, closeBrowser, destroySession, getSession } from '../applicatio
 import { VERSION } from './version';
 import { adminDefaults, adminFile, adminGenerate } from '../application/admin.service';
 import { buildDefaults, buildStatus, startBuild } from '../application/build.service';
+import { pendingStories } from '../application/pending.service';
 import { configAsset } from '../domain/admin/config';
 
 const WEB_ROOT = path.resolve(__dirname, '../../web');
@@ -215,6 +216,15 @@ app.post(
                 requerimientos: String(b.requerimientos ?? '')
             })
         );
+    })
+);
+
+// Stories of the GEIR's sprints that the GEIR does not have yet (only reads).
+app.post(
+    '/api/admin/pending',
+    requireSession,
+    handle(async (req, res) => {
+        res.json(await pendingStories(req.session!, String(req.body?.location ?? '')));
     })
 );
 

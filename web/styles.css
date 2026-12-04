@@ -1151,3 +1151,62 @@ label {
 .build-result td .mono {
     overflow-wrap: anywhere;
 }
+
+/* Admin option "Ver historias que faltan en el GEIR": a switch and the list below it. */
+.pending-toggle {
+    margin-top: 16px;
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+}
+.switch-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    flex-wrap: wrap;
+}
+.switch {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: none;
+    width: 36px;
+    height: 20px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--border);
+    position: relative;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+.switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.15s ease;
+}
+.switch:checked {
+    background: var(--brand);
+}
+.switch:checked::after {
+    transform: translateX(16px);
+}
+.switch:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+}
+.switch:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+.pending-result {
+    margin-top: 10px;
+}
+.pending-result .hint .btn-link {
+    padding: 0 4px;
+}

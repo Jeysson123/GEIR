@@ -90,8 +90,8 @@
     <div class="call">POST /api/tasks/save<br>→ saveTask() → upsertTask()<br>→ editOnline() on OneDrive</div></div>
   <div class="card"><span class="num">6</span><span class="file">Dashboard.jsx</span><h4>Deletes a task</h4><p>The × on each chip. Renumbers the list in the 4 sheets.</p>
     <div class="call">POST /api/tasks/delete<br>→ deleteTask() →<br>GeirDocument.deleteTask()</div></div>
-  <div class="card"><span class="num">7</span><span class="file">AdminPanel.jsx</span><h4>Admin options</h4><p>Requirements ↔ stories, plan, approval documents, sprint list and drafts.</p>
-    <div class="call">POST /api/admin/generate<br>→ adminGenerate()<br>→ 7 files + 6 Outlook drafts</div></div>
+  <div class="card"><span class="num">7</span><span class="file">AdminPanel.jsx</span><h4>Admin options</h4><p>Requirements ↔ stories, plan, approval documents, sprint list, drafts and the stories still missing.</p>
+    <div class="call">POST /api/admin/generate<br>→ adminGenerate()<br>→ 7 files + 6 Outlook drafts<br>POST /api/admin/pending → pendingStories()</div></div>
   <div class="card"><span class="num">8</span><span class="file">AdminPanel.jsx</span><h4>Compiles a branch</h4><p>Pull, builds only what the GEIR's commits touch, binaries to Deploy.</p>
     <div class="call">POST /api/admin/build → startBuild()<br>job queue · GET /api/admin/build/:id<br>every 2 s</div></div>
 </div>
@@ -121,7 +121,7 @@
 <div class="layer" style="background:var(--srv-soft)">
   <span class="ltag" style="color:var(--srv)">Server · src/server</span>
   <div class="boxes" style="grid-template-columns: 3fr 1fr">
-    <div class="box"><h5><i class="dot" style="background:var(--srv)"></i>server.ts — 15 routes</h5><code>/api/auth/login · me · logout</code> · <code>/api/microsoft/status</code> · <code>/api/document/open</code> · <code>/api/tasks/lookup · save · delete</code> · <code>/api/admin/defaults · generate · files/:name · build-defaults · build · build/:id</code> · <code>/brand/logo.png</code></div>
+    <div class="box"><h5><i class="dot" style="background:var(--srv)"></i>server.ts — 16 routes</h5><code>/api/auth/login · me · logout</code> · <code>/api/microsoft/status</code> · <code>/api/document/open</code> · <code>/api/tasks/lookup · save · delete</code> · <code>/api/admin/defaults · generate · pending · files/:name · build-defaults · build · build/:id</code> · <code>/brand/logo.png</code></div>
     <div class="box"><h5><i class="dot" style="background:var(--srv)"></i>version.ts</h5>version on the console and the page</div>
   </div>
 </div>
@@ -238,7 +238,7 @@
 </div>
 
 <footer>
-  <b>Quality:</b> <code>npm run typecheck</code> · <code>npm test</code> (32 unit tests) · <code>.gitlab-ci.yml</code>: verify → test → package → publish<br>
+  <b>Quality:</b> <code>npm run typecheck</code> · <code>npm test</code> (36 unit tests) · <code>.gitlab-ci.yml</code>: verify → test → package → publish<br>
   <b>Deployment:</b> <code>npm run build</code> + <code>npm run package</code> → <code>release/geir-&lt;version&gt;.zip</code> · Linux: <code>deploy/geir.service</code> + <code>deploy/nginx-geir.conf</code> (HTTPS) · Windows: <code>iniciar-geir.cmd</code>
 </footer>
 </div>

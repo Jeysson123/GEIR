@@ -9,3 +9,4 @@ import './sprint.test';
 import './microsoft-token.test';
 import './build.test';
 import './upload.test';
+import './pending.test';

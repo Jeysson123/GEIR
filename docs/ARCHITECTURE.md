@@ -61,6 +61,7 @@ GEIR/
 │   ├── application/
 │   │   ├── geir.service.ts         Login, document, tasks, Microsoft 365, OneDrive, drafts
 │   │   ├── admin.service.ts        Admin options
+│   │   ├── pending.service.ts      Admin option: stories of the GEIR's sprints it does not have yet
 │   │   ├── build.service.ts        Compiles a branch and puts the binaries in Deploy (job queue)
 │   │   ├── session.ts              Each user's session (memory) and background browser
 │   │   └── mock-data.ts            Demo-mode data
@@ -139,7 +140,10 @@ Happens the first time OneDrive or Outlook is needed.
    the code, the e-mail and the password.
 4. The screen (`Dashboard.jsx`, polling `GET /api/microsoft/status` every 2 s) shows the
    **Authenticator number**. The user only approves on the phone. If something fails, the code
-   is shown to finish it by hand.
+   is shown to finish it by hand, with the reason.
+   Each screen is submitted with its primary button, whether Microsoft serves the older page
+   (`#idSIButton9`, `<input type="submit">`) or the newer design (`<button data-testid="primaryButton">`),
+   or with Enter when neither is there; a missed click is retried instead of giving up.
 5. The token stays **in the session's memory**; the server sends it to the browser in the
    `X-GEIR-Microsoft` header to keep it in `sessionStorage`. It renews itself.
 
@@ -214,6 +218,17 @@ removes its rows and blocks from the 4 sheets and renumbers the following tasks.
    Microsoft Graph `POST /me/messages`. **Never sent.** If the mailbox does not answer, that
    e-mail is left as an `.eml` in the GEIR folder with a warning.
 8. The screen shows the relation, the plan, the drafts and the files to download.
+
+**Stories still missing from the GEIR** (switch "Ver historias que faltan en el GEIR",
+`POST /api/admin/pending`, `pending.service.ts` + `domain/admin/pending.ts`). Only reads:
+
+1. The GEIR's tasks and their parent stories are read in one batch (`workitems?ids=…`), with
+   the sprint (iteration path) of each story.
+2. The team's sprints (`AZURE_TEAM`; empty = the project's default team) are put in date order,
+   and the range runs from the sprint of the GEIR's earliest story to the sprint of its latest.
+3. Every backlog item planned in those sprints (`teamsettings/iterations/{id}/workitems`; on
+   servers older than 2019, one WIQL query instead) that the GEIR does not have is listed with
+   its type, state, sprint and assignee. Tasks and removed items are left out.
 
 ### 4.8 Compile a branch's binaries (Deploy)
 
@@ -417,6 +432,7 @@ Every `/api` route (except login) carries `Authorization: Bearer <token>`.
 | `GET /api/admin/defaults` | `adminDefaults()` | Admin panel defaults |
 | `POST /api/admin/generate` | `adminGenerate()` | Admin options |
 | `GET /api/admin/files/:name` | `adminFile()` | Download a generated file |
+| `POST /api/admin/pending` | `pendingStories()` | Stories of the GEIR's sprints it does not have yet |
 | `GET /api/admin/build-defaults` | `buildDefaults()` | Local folder that will be used |
 | `POST /api/admin/build` | `startBuild()` | Compile a branch (returns the job) |
 | `GET /api/admin/build/:id` | `buildStatus()` | Status, commits, projects, files and log |
@@ -428,7 +444,7 @@ Every `/api` route (except login) carries `Authorization: Bearer <token>`.
 
 ```bash
 npm run typecheck   # types
-npm test            # 32 unit tests (node:test)
+npm test            # 36 unit tests (node:test)
 ```
 
 | Test | What it checks |
@@ -440,6 +456,7 @@ npm test            # 32 unit tests (node:test)
 | `sprint.test.ts` | Sprint list on the template, with and without requirement |
 | `email.test.ts` | MIME draft and e-mail bodies |
 | `microsoft-token.test.ts` | Token only in memory; no session on disk |
+| `pending.test.ts` | Sprint order, range from the first to the last story, task → parent story, missing stories without tasks or removed items |
 | `upload.test.ts` | SharePoint upload: small file in one request, large jar in 8 MB parts, size checked; front end detected by `buildprod` |
 | `build.test.ts` | Projects per commit, only the GEIR's commits, `app-core` without rebuilding everything, order, jar from the pom (assembly / shade / finalName), project README or root `cd … && mvn`, Deploy folder, valid branches |
 

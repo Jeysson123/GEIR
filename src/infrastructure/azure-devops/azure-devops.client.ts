@@ -1,5 +1,6 @@
 import { BrowserContext, Page } from '@playwright/test';
 import { Environment } from '../config/environment';
+import type { BacklogItem, Sprint } from '../../domain/admin/pending';
 
 export interface DiscussionImage {
     url: string;
@@ -286,6 +287,120 @@ export class AzureDevOpsClient {
             assignedTo: fields['System.AssignedTo']?.displayName ?? String(fields['System.AssignedTo'] ?? '').replace(/\s*<.*>$/, ''),
             editUrl: this.editUrl(id)
         };
+    }
+
+    /** "/collection/project[/team]": with no team configured, Azure DevOps uses the default team. */
+    private teamPath(): string {
+        const team = Environment.geir.azure.team;
+        return `/${this.collection}/${encodeURIComponent(this.project)}${team ? `/${encodeURIComponent(team)}` : ''}`;
+    }
+
+    /** The team's sprints, with their dates when they have them. */
+    async teamSprints(): Promise<Sprint[]> {
+        const { status, data, message } = await this.api<any>(`${this.teamPath()}/_apis/work/teamsettings/iterations`);
+        if (status !== 200 || !data) {
+            throw new Error(`Azure DevOps no devolvió los sprints del equipo (${status}: ${message || 'sin respuesta'}).`);
+        }
+        const date = (value: unknown) => (value ? String(value).slice(0, 10) : '');
+        return (data.value ?? []).map((it: any) => ({
+            id: String(it.id ?? ''),
+            name: String(it.name ?? ''),
+            path: String(it.path ?? ''),
+            startDate: date(it.attributes?.startDate),
+            finishDate: date(it.attributes?.finishDate)
+        }));
+    }
+
+    /**
+     * IDs of the backlog items planned in a sprint (top level of the sprint backlog, so stories
+     * and bugs, not their tasks). Null when this server has no such API (older than 2019).
+     */
+    async sprintItemIds(sprint: Sprint): Promise<string[] | null> {
+        const { status, data } = await this.api<any>(
+            `${this.teamPath()}/_apis/work/teamsettings/iterations/${encodeURIComponent(sprint.id)}/workitems`
+        );
+        if (status !== 200 || !data) {
+            return null;
+        }
+        return (data.workItemRelations ?? [])
+            .filter((r: any) => !r.rel && !r.source && r.target?.id)
+            .map((r: any) => String(r.target.id));
+    }
+
+    /**
+     * Same as sprintItemIds for several sprints at once, by work item query: for servers without
+     * the sprint API. The query is a POST, sent from the page so Windows authentication applies.
+     */
+    async sprintItemIdsByQuery(sprints: Sprint[]): Promise<string[]> {
+        const quote = (s: string) => `'${s.replace(/'/g, "''")}'`;
+        const query =
+            'SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project' +
+            ` AND [System.IterationPath] IN (${sprints.map((s) => quote(s.path)).join(', ')})` +
+            " AND [System.WorkItemType] NOT IN GROUP 'Microsoft.TaskCategory'";
+        const page = await this.getPage();
+        if (!page.url().startsWith(this.base)) {
+            await this.fetch(`${this.base}/${this.collection}/_apis/connectionData?connectOptions=none`);
+        }
+        let last = '';
+        for (const version of ['5.0', '4.1', '3.0', '2.0', '1.0']) {
+            const url = `${this.base}/${this.collection}/${encodeURIComponent(this.project)}/_apis/wit/wiql?api-version=${version}`;
+            // Runs inside the page: plain promises, since TypeScript's async helpers do not exist there.
+            const res = await page.evaluate(
+                ({ url, body }) =>
+                    fetch(url, {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body
+                    }).then((r) => r.text().then((text) => ({ status: r.status, text }))),
+                { url, body: JSON.stringify({ query }) }
+            );
+            if (res.status === 200) {
+                const parsed = JSON.parse(res.text);
+                return (parsed.workItems ?? []).map((w: any) => String(w.id));
+            }
+            last = `${res.status}: ${res.text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160)}`;
+            if (res.status === 401) {
+                throw new AzureAuthError('Azure DevOps rechazó las credenciales de red.');
+            }
+        }
+        throw new Error(`Azure DevOps no aceptó la consulta de historias del sprint (${last}).`);
+    }
+
+    /** Title, type, state, sprint and parent of many work items, 200 per request. */
+    async backlogItems(ids: string[]): Promise<BacklogItem[]> {
+        const unique = [...new Set(ids.filter(Boolean))];
+        const items: BacklogItem[] = [];
+        for (let i = 0; i < unique.length; i += 200) {
+            const chunk = unique.slice(i, i + 200);
+            const { status, data, message } = await this.api<any>(
+                `/${this.collection}/_apis/wit/workitems?ids=${chunk.join(',')}&$expand=relations&errorPolicy=omit`
+            );
+            if (status !== 200 || !data) {
+                throw new Error(`Azure DevOps no devolvió las historias (${status}: ${message || 'sin respuesta'}).`);
+            }
+            for (const item of data.value ?? []) {
+                const fields = item?.fields;
+                if (!fields) {
+                    continue; // deleted or not visible to this user (errorPolicy=omit)
+                }
+                const parent = (item.relations ?? []).find((r: any) => r.rel === 'System.LinkTypes.Hierarchy-Reverse');
+                const id = String(item.id);
+                items.push({
+                    id,
+                    title: fields['System.Title'] ?? '',
+                    workItemType: fields['System.WorkItemType'] ?? '',
+                    state: fields['System.State'] ?? '',
+                    assignedTo:
+                        fields['System.AssignedTo']?.displayName ??
+                        String(fields['System.AssignedTo'] ?? '').replace(/\s*<.*>$/, ''),
+                    iterationPath: fields['System.IterationPath'] ?? '',
+                    parentId: parent?.url?.split('/').pop() ?? '',
+                    editUrl: this.editUrl(id)
+                });
+            }
+        }
+        return items;
     }
 
     private async fields(id: string): Promise<Record<string, any> | null> {

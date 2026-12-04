@@ -74,10 +74,16 @@ export default class AdminPanel extends React.Component {
             startingBuild: false,
             error: '',
             result: null,
-            downloading: ''
+            downloading: '',
+            showPending: false,
+            pending: null,
+            pendingBusy: false,
+            pendingError: ''
         };
         this.generate = this.generate.bind(this);
         this.compile = this.compile.bind(this);
+        this.togglePending = this.togglePending.bind(this);
+        this.loadPending = this.loadPending.bind(this);
         this.poll = null;
     }
 
@@ -85,6 +91,127 @@ export default class AdminPanel extends React.Component {
         api.adminBuildDefaults().then(
             (folder) => this.setState({ folder: folder }),
             () => undefined
+        );
+    }
+
+    componentDidUpdate(previous) {
+        // Another GEIR: its missing stories are different.
+        if (previous.location !== this.props.location && (this.state.showPending || this.state.pending)) {
+            this.setState({ showPending: false, pending: null, pendingError: '' });
+        }
+    }
+
+    togglePending(e) {
+        var on = e.target.checked;
+        this.setState({ showPending: on, pendingError: '' }, () => {
+            if (on) {
+                this.loadPending();
+            }
+        });
+    }
+
+    loadPending() {
+        if (this.state.pendingBusy || !this.props.location) {
+            return;
+        }
+        this.setState({ pendingBusy: true, pendingError: '' });
+        api.adminPending(this.props.location).then(
+            (pending) => this.setState({ pendingBusy: false, pending: pending }),
+            (error) => this.setState({ pendingBusy: false, pending: null, pendingError: error.message })
+        );
+    }
+
+    renderPending() {
+        if (!this.state.showPending) {
+            return null;
+        }
+        if (this.state.pendingBusy) {
+            return (
+                <div className="progress">
+                    <Icon name="loader" spin /> Buscando en los sprints del equipo las historias que no están en el GEIR…
+                </div>
+            );
+        }
+        if (this.state.pendingError) {
+            return (
+                <div className="alert alert-error alert-icon">
+                    <Icon name="alert" size={18} />
+                    <span>{this.state.pendingError}</span>
+                </div>
+            );
+        }
+        var p = this.state.pending;
+        if (!p) {
+            return null;
+        }
+        var range =
+            p.sprints.length === 1 ? (
+                <span>
+                    el sprint <b>{p.first.sprint}</b>
+                </span>
+            ) : (
+                <span>
+                    los {p.sprints.length} sprints de <b>{p.first.sprint}</b> (historia {p.first.id}) a <b>{p.last.sprint}</b>{' '}
+                    (historia {p.last.id})
+                </span>
+            );
+        return (
+            <div className="pending-result">
+                <p className="hint">
+                    <Icon name="calendar" size={13} /> Se revisaron {range}. El GEIR tiene {p.inGeir}{' '}
+                    {p.inGeir === 1 ? 'historia' : 'historias'}.{' '}
+                    <button type="button" className="btn btn-link btn-sm" onClick={this.loadPending}>
+                        <Icon name="refresh" size={13} /> Actualizar
+                    </button>
+                </p>
+                {p.warnings.length ? (
+                    <div className="alert alert-warn alert-icon">
+                        <Icon name="alert" size={18} />
+                        <ul className="warnings">
+                            {p.warnings.map((w, i) => (
+                                <li key={i}>{w}</li>
+                            ))}
+                        </ul>
+                    </div>
+                ) : null}
+                {p.missing.length ? (
+                    <div className="table-wrap">
+                        <table className="data-table">
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Historia</th>
+                                    <th>Tipo</th>
+                                    <th>Estado</th>
+                                    <th>Sprint</th>
+                                    <th>Asignada a</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {p.missing.map((s) => (
+                                    <tr key={s.id}>
+                                        <td className="mono">
+                                            <a href={s.editUrl} target="_blank" rel="noopener noreferrer">
+                                                {s.id}
+                                            </a>
+                                        </td>
+                                        <td>{s.title}</td>
+                                        <td>{s.workItemType}</td>
+                                        <td>{s.state}</td>
+                                        <td>{s.sprint}</td>
+                                        <td>{s.assignedTo}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : (
+                    <div className="alert alert-ok alert-icon">
+                        <Icon name="checkCircle" size={18} />
+                        <span>No falta ninguna historia: todas las de esos sprints ya están en el GEIR.</span>
+                    </div>
+                )}
+            </div>
         );
     }
 
@@ -668,6 +795,28 @@ export default class AdminPanel extends React.Component {
                         {!enabled ? <span className="muted small">Primero abre el documento GEIR (paso 1).</span> : null}
                     </div>
                 </form>
+                <div className="pending-toggle">
+                    <label className="switch-row">
+                        <input
+                            type="checkbox"
+                            className="switch"
+                            checked={this.state.showPending}
+                            disabled={!enabled}
+                            onChange={this.togglePending}
+                        />
+                        <span>
+                            <b>Ver historias que faltan en el GEIR</b>
+                            <span className="muted small">
+                                {' '}
+                                · las de los sprints desde el de la primera historia del GEIR hasta el de la última
+                            </span>
+                        </span>
+                        {this.state.pending && this.state.showPending && !this.state.pendingBusy ? (
+                            <span className="badge badge-edit count-badge">{this.state.pending.missing.length} faltan</span>
+                        ) : null}
+                    </label>
+                    {this.renderPending()}
+                </div>
                 {this.state.busy ? (
                     <div className="progress">
                         <Icon name="clock" /> Relacionando historias, calculando el plan y creando los archivos…{' '}

@@ -88,6 +88,10 @@ export var api = {
     adminBuild: function (payload) {
         return request('POST', '/api/admin/build', payload);
     },
+    // Stories of the sprints between the GEIR's first and last story that it does not have.
+    adminPending: function (location) {
+        return request('POST', '/api/admin/pending', { location: location });
+    },
     adminBuildDefaults: function () {
         return request('GET', '/api/admin/build-defaults');
     },

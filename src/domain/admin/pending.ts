@@ -1,0 +1,110 @@
+/**
+ * Stories still missing from a GEIR: every backlog item of the team's sprints that run from
+ * the sprint of the GEIR's first story to the sprint of its last one, minus the stories the
+ * GEIR already has. Pure functions: Azure DevOps is read by the caller.
+ */
+
+/** One sprint of the team, as Azure DevOps lists it. */
+export interface Sprint {
+    id: string;
+    name: string;
+    path: string; // iteration path, e.g. "Project\\Team Sprint 20 - 2026"
+    startDate: string; // YYYY-MM-DD, '' when the sprint has no dates
+    finishDate: string;
+}
+
+/** What GEIR needs to know about a work item to place it and list it. */
+export interface BacklogItem {
+    id: string;
+    title: string;
+    workItemType: string;
+    state: string;
+    assignedTo: string;
+    iterationPath: string;
+    parentId: string;
+    editUrl: string;
+}
+
+export interface MissingStory {
+    id: string;
+    title: string;
+    workItemType: string;
+    state: string;
+    assignedTo: string;
+    sprint: string;
+    editUrl: string;
+}
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Sprints in calendar order; the ones without dates keep the order Azure DevOps gave. */
+export function orderSprints(sprints: Sprint[]): Sprint[] {
+    return sprints
+        .map((sprint, index) => ({ sprint, index }))
+        .sort((a, b) => {
+            const x = a.sprint.startDate || a.sprint.finishDate;
+            const y = b.sprint.startDate || b.sprint.finishDate;
+            return x && y && x !== y ? (x < y ? -1 : 1) : a.index - b.index;
+        })
+        .map((s) => s.sprint);
+}
+
+/**
+ * The stories of the GEIR: for each task, its parent story when it has one, otherwise the
+ * item itself (the GEIR can list the story directly).
+ */
+export function geirStories(taskIds: string[], items: Map<string, BacklogItem>): string[] {
+    const stories = new Set<string>();
+    for (const id of taskIds) {
+        const parent = items.get(id)?.parentId;
+        stories.add(parent && items.has(parent) ? parent : id);
+    }
+    return [...stories];
+}
+
+/**
+ * The sprints from the earliest to the latest sprint of the given stories, both included.
+ * Null when none of the stories is in one of the team's sprints.
+ */
+export function sprintRange(
+    sprints: Sprint[],
+    storyPaths: string[]
+): { sprints: Sprint[]; first: Sprint; last: Sprint } | null {
+    const ordered = orderSprints(sprints);
+    const positions = storyPaths
+        .map((p) => ordered.findIndex((s) => same(s.path, p)))
+        .filter((i) => i >= 0);
+    if (!positions.length) {
+        return null;
+    }
+    const from = Math.min(...positions);
+    const to = Math.max(...positions);
+    return { sprints: ordered.slice(from, to + 1), first: ordered[from], last: ordered[to] };
+}
+
+/** Task-like types are part of a story, never a story of their own. */
+const TASK_TYPES = /^(task|tarea)$/i;
+/** Items taken out of the backlog do not count as missing. */
+const REMOVED = /^(removed|eliminad[oa]|borrad[oa])$/i;
+
+/**
+ * Backlog items of the range that are not in the GEIR, in sprint order and then by ID.
+ * `present` holds the GEIR's task IDs and their stories.
+ */
+export function missingStories(range: Sprint[], items: BacklogItem[], present: Set<string>): MissingStory[] {
+    const order = (path: string) => range.findIndex((s) => same(s.path, path));
+    return items
+        .filter((item) => !present.has(item.id))
+        .filter((item) => !TASK_TYPES.test(item.workItemType) && !REMOVED.test(item.state))
+        .filter((item) => order(item.iterationPath) >= 0)
+        .sort((a, b) => order(a.iterationPath) - order(b.iterationPath) || Number(a.id) - Number(b.id))
+        .map((item) => ({
+            id: item.id,
+            title: item.title,
+            workItemType: item.workItemType,
+            state: item.state,
+            assignedTo: item.assignedTo,
+            sprint: range[order(item.iterationPath)].name,
+            editUrl: item.editUrl
+        }));
+}
