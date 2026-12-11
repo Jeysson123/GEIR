@@ -92,6 +92,9 @@ export var api = {
     adminPending: function (location) {
         return request('POST', '/api/admin/pending', { location: location });
     },
+    adminAddPending: function (location, ids) {
+        return request('POST', '/api/admin/pending/add', { location: location, ids: ids });
+    },
     adminBuildDefaults: function () {
         return request('GET', '/api/admin/build-defaults');
     },

@@ -467,6 +467,25 @@ export async function lookupTask(session: Session, input: string, rawId: string,
         return { mode: 'edit', task: existing, workItem: null, images: [], files: [], sources: [], warnings: [] };
     }
 
+    const { task, files, workItem, changes, warnings } = await draftFromSources(session, id);
+    if (existing) {
+        task.number = existing.number;
+        task.evidence = task.evidence ?? existing.evidence;
+    }
+    const { discussionImages, descriptionHtml, acceptanceCriteriaHtml, ...summary } = workItem;
+    return {
+        mode: existing ? 'edit' : 'new',
+        task,
+        workItem: summary,
+        images: discussionImages.map(({ url, ...img }) => img),
+        files,
+        sources: changes?.sources ?? [],
+        warnings
+    };
+}
+
+/** A new task drafted from Azure DevOps (the work item) and GitLab (its changes). */
+async function draftFromSources(session: Session, id: string) {
     const warnings: string[] = [];
     let workItem: WorkItemInfo;
     try {
@@ -483,21 +502,84 @@ export async function lookupTask(session: Session, input: string, rawId: string,
     } catch (error: any) {
         warnings.push(`GitLab: ${error.message}`);
     }
-
     const { task, files } = buildDraft(id, workItem, changes);
-    if (existing) {
-        task.number = existing.number;
-        task.evidence = task.evidence ?? existing.evidence;
+    return { task, files, workItem, changes, warnings };
+}
+
+export interface AddedTasks {
+    added: { id: string; number: number | null; title: string }[];
+    skipped: { id: string; reason: string }[];
+    warnings: string[];
+    document: DocumentInfo;
+}
+
+/**
+ * Admin option "agregar las historias que faltan": drafts each ID the same way as looking it
+ * up (Azure DevOps + GitLab) and adds them all to the GEIR in one save, in the order given.
+ * IDs already in the document are skipped; one that cannot be drafted does not stop the rest.
+ */
+export async function addTasks(session: Session, input: string, rawIds: string[]): Promise<AddedTasks> {
+    const ids = [...new Set((rawIds ?? []).map(checkId))];
+    if (!ids.length) {
+        throw new UserError('Elige al menos una historia para agregar.');
     }
-    const { discussionImages, descriptionHtml, acceptanceCriteriaHtml, ...summary } = workItem;
+    const location = locate(input);
+    const { doc: current, stored: currentStored } = await loadOrCreate(session, location);
+    const skipped: AddedTasks['skipped'] = [];
+    const warnings: string[] = [];
+    const drafts: GeirTask[] = [];
+    for (const id of ids) {
+        if (await current.hasTask(id)) {
+            skipped.push({ id, reason: 'ya está en el GEIR' });
+            continue;
+        }
+        try {
+            const draft = await draftFromSources(session, id);
+            drafts.push(draft.task);
+            warnings.push(...draft.warnings.map((w) => `${id}: ${w}`));
+        } catch (error: any) {
+            skipped.push({ id, reason: error.message });
+        }
+    }
+
+    const added: AddedTasks['added'] = [];
+    const write = async (doc: GeirDocument) => {
+        added.length = 0;
+        for (const task of drafts) {
+            const copy = { ...task };
+            if ((await doc.upsertTask(copy)) === 'added') {
+                added.push({ id: copy.id, number: copy.number, title: copy.title });
+            }
+        }
+        return doc;
+    };
+    let doc!: GeirDocument;
+    let stored: StoredDocument;
+    if (!drafts.length) {
+        doc = current;
+        stored = currentStored;
+    } else if (location.kind === 'local') {
+        // Re-read right before writing so edits made by others meanwhile are kept.
+        doc = await write((await loadOrCreate(session, location)).doc);
+        stored = await writeDocument(session, location, await doc.save());
+    } else {
+        stored = await editOnline(session, location, async (data) => {
+            doc = await write(await loadDocument(data ?? fs.readFileSync(TEMPLATE)));
+            return doc.save();
+        });
+    }
+    console.log(`[GEIR] ${added.length} historias agregadas al documento`);
     return {
-        mode: existing ? 'edit' : 'new',
-        task,
-        workItem: summary,
-        images: discussionImages.map(({ url, ...img }) => img),
-        files,
-        sources: changes?.sources ?? [],
-        warnings
+        added,
+        skipped,
+        warnings,
+        document: {
+            location: describeLocation(location),
+            name: stored.name,
+            webUrl: stored.webUrl,
+            created: false,
+            tasks: await doc.listTasks()
+        }
     };
 }
 

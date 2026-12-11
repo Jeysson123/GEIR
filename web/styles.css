@@ -1210,3 +1210,12 @@ label {
 .pending-result .hint .btn-link {
     padding: 0 4px;
 }
+.pending-result .switch-row {
+    margin: 4px 0 10px;
+}
+
+.pending-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 10px;
+}

@@ -272,6 +272,7 @@ export class GeirDocument {
         }
         ws.setText(`B${benefitRow}`, `${number} - ${task.benefit}`);
         ws.fitRowHeight(benefitRow, `${number} - ${task.benefit}`, 2, 10);
+        number = (await this.renumber(ws)).get(task.id) ?? number;
         await this.tidyDescription();
         return number;
     }
@@ -520,9 +521,7 @@ export class GeirDocument {
         }
         await this.removeListRow(ws, wantRow, layout.wantHeader, layout.wantEnd);
 
-        if (number !== null) {
-            await this.renumberAfter(ws, number);
-        }
+        await this.renumber(ws);
     }
 
     /** Deletes a list row, or empties it when it is the list's only item row (header + item + spacer). */
@@ -535,16 +534,82 @@ export class GeirDocument {
         }
     }
 
-    /** "8 - …" becomes "7 - …" in both lists once task number 7 is gone. */
-    private async renumberAfter(ws: Worksheet, removed: number) {
+    /**
+     * Numbers the "Yo Quiero" lines 1, 2, 3… in row order, with no gaps or repeats, and
+     * rewrites "Para Que" in the same order so each benefit keeps its task's number.
+     * A benefit is matched by its old number, else by its position; benefits with no task
+     * go last. Returns the new number of every task ID.
+     */
+    private async renumber(ws: Worksheet): Promise<Map<string, number>> {
         const layout = await this.descriptionLayout(ws);
-        for (const r of [...layout.wantRows.slice(1), ...layout.benefitRows.slice(1)]) {
-            const text = await ws.displayText(`B${r}`);
-            const m = /^(\s*)(\d+)(\s*-)/.exec(text);
-            if (m && Number(m[2]) > removed) {
-                ws.setText(`B${r}`, `${m[1]}${Number(m[2]) - 1}${m[3]}${text.slice(m[0].length)}`);
+        const filled = async (rows: number[]) => {
+            const out: { row: number; text: string }[] = [];
+            for (const row of rows.slice(1)) {
+                const text = await ws.displayText(`B${row}`);
+                if (text.trim()) {
+                    out.push({ row, text });
+                }
             }
-        }
+            return out;
+        };
+        const leading = /^\s*(\d+)\s*-\s*/;
+        // "2026-REQ-…" starts with digits and a dash too, but it is a requirement, not a number.
+        const numberOf = (text: string) => (/^\s*\d{4}-[A-Za-z]/.test(text) ? null : leading.exec(text));
+
+        const wants = (await filled(layout.wantRows)).map((w) => {
+            const m = numberOf(w.text);
+            return { ...w, old: m ? Number(m[1]) : null, body: m ? w.text.slice(m[0].length) : w.text.trim() };
+        });
+        const benefits = (await filled(layout.benefitRows)).map((b) => {
+            const m = numberOf(b.text);
+            return { ...b, old: m ? Number(m[1]) : null, body: m ? b.text.slice(m[0].length) : b.text.trim() };
+        });
+
+        const numbers = new Map<string, number>();
+        const used = new Set<number>();
+        const benefitOf: (number | undefined)[] = wants.map((w) => {
+            const i = benefits.findIndex((b, j) => !used.has(j) && w.old !== null && b.old === w.old);
+            if (i >= 0) {
+                used.add(i);
+                return i;
+            }
+            return undefined;
+        });
+        wants.forEach((_, k) => {
+            if (benefitOf[k] === undefined && k < benefits.length && !used.has(k)) {
+                used.add(k);
+                benefitOf[k] = k;
+            }
+        });
+
+        const benefitTexts: string[] = [];
+        wants.forEach((w, k) => {
+            const text = `${k + 1} - ${w.body}`;
+            if (text !== w.text) {
+                ws.setText(`B${w.row}`, text);
+            }
+            const id = parseTaskLine(text)?.id;
+            if (id) {
+                numbers.set(id, k + 1);
+            }
+            const b = benefitOf[k];
+            if (b !== undefined) {
+                benefitTexts.push(`${k + 1} - ${benefits[b].body}`);
+            }
+        });
+        let next = wants.length;
+        benefits.forEach((b, j) => {
+            if (!used.has(j)) {
+                benefitTexts.push(`${++next} - ${b.body}`);
+            }
+        });
+        benefits.forEach((b, j) => {
+            if (benefitTexts[j] !== b.text) {
+                ws.setText(`B${b.row}`, benefitTexts[j]);
+                ws.fitRowHeight(b.row, benefitTexts[j], 2, 10);
+            }
+        });
+        return numbers;
     }
 
     // ================================================================ Descripción Requerimiento

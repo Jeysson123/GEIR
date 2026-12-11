@@ -78,12 +78,19 @@ export default class AdminPanel extends React.Component {
             showPending: false,
             pending: null,
             pendingBusy: false,
-            pendingError: ''
+            pendingError: '',
+            addMode: false,
+            selected: {},
+            adding: false,
+            addResult: null,
+            addError: ''
         };
         this.generate = this.generate.bind(this);
         this.compile = this.compile.bind(this);
         this.togglePending = this.togglePending.bind(this);
         this.loadPending = this.loadPending.bind(this);
+        this.toggleAddMode = this.toggleAddMode.bind(this);
+        this.addPending = this.addPending.bind(this);
         this.poll = null;
     }
 
@@ -97,7 +104,7 @@ export default class AdminPanel extends React.Component {
     componentDidUpdate(previous) {
         // Another GEIR: its missing stories are different.
         if (previous.location !== this.props.location && (this.state.showPending || this.state.pending)) {
-            this.setState({ showPending: false, pending: null, pendingError: '' });
+            this.setState({ showPending: false, pending: null, pendingError: '', addMode: false, addResult: null, addError: '' });
         }
     }
 
@@ -116,8 +123,85 @@ export default class AdminPanel extends React.Component {
         }
         this.setState({ pendingBusy: true, pendingError: '' });
         api.adminPending(this.props.location).then(
-            (pending) => this.setState({ pendingBusy: false, pending: pending }),
+            (pending) => {
+                // Every missing story starts checked.
+                var selected = {};
+                pending.missing.forEach((s) => (selected[s.id] = true));
+                this.setState({ pendingBusy: false, pending: pending, selected: selected });
+            },
             (error) => this.setState({ pendingBusy: false, pending: null, pendingError: error.message })
+        );
+    }
+
+    toggleAddMode(e) {
+        this.setState({ addMode: e.target.checked, addError: '', addResult: null });
+    }
+
+    toggleSelected(id, on) {
+        var selected = Object.assign({}, this.state.selected);
+        selected[id] = on;
+        this.setState({ selected: selected });
+    }
+
+    selectedIds() {
+        var p = this.state.pending;
+        return p ? p.missing.filter((s) => this.state.selected[s.id]).map((s) => s.id) : [];
+    }
+
+    addPending() {
+        var ids = this.selectedIds();
+        if (!ids.length || this.state.adding) {
+            return;
+        }
+        this.props.onWork(true);
+        this.setState({ adding: true, addError: '', addResult: null });
+        api.adminAddPending(this.props.location, ids).then(
+            (result) => {
+                this.props.onWork(false);
+                this.setState({ adding: false, addResult: result });
+                this.props.onDocument(result.document);
+                this.loadPending();
+            },
+            (error) => {
+                this.props.onWork(false);
+                this.setState({ adding: false, addError: error.message });
+            }
+        );
+    }
+
+    renderAddResult() {
+        var r = this.state.addResult;
+        if (this.state.addError) {
+            return (
+                <div className="alert alert-error alert-icon">
+                    <Icon name="alert" size={18} />
+                    <span>{this.state.addError}</span>
+                </div>
+            );
+        }
+        if (!r) {
+            return null;
+        }
+        var notes = r.skipped.map((s) => s.id + ': ' + s.reason).concat(r.warnings);
+        return (
+            <div className={'alert alert-icon ' + (r.added.length ? 'alert-ok' : 'alert-warn')}>
+                <Icon name={r.added.length ? 'checkCircle' : 'alert'} size={18} />
+                <div>
+                    <span>
+                        {r.added.length
+                            ? 'Se agregaron ' + r.added.length + (r.added.length === 1 ? ' historia' : ' historias') + ' al GEIR (' +
+                              r.added.map((a) => a.number + ' - ' + a.id).join(', ') + '). Revísalas en Tareas.'
+                            : 'No se agregó ninguna historia.'}
+                    </span>
+                    {notes.length ? (
+                        <ul className="warnings">
+                            {notes.map((w, i) => (
+                                <li key={i}>{w}</li>
+                            ))}
+                        </ul>
+                    ) : null}
+                </div>
+            </div>
         );
     }
 
@@ -175,10 +259,40 @@ export default class AdminPanel extends React.Component {
                     </div>
                 ) : null}
                 {p.missing.length ? (
+                    <label className="switch-row">
+                        <input
+                            type="checkbox"
+                            className="switch"
+                            checked={this.state.addMode}
+                            disabled={this.state.adding}
+                            onChange={this.toggleAddMode}
+                        />{' '}
+                        <b>Agregar al GEIR las historias que faltan</b>
+                        <span className="hint"> — elige cuáles; se arman desde Azure DevOps y GitLab como al buscar un ID</span>
+                    </label>
+                ) : null}
+                {this.renderAddResult()}
+                {p.missing.length ? (
                     <div className="table-wrap">
                         <table className="data-table">
                             <thead>
                                 <tr>
+                                    {this.state.addMode ? (
+                                        <th>
+                                            <input
+                                                type="checkbox"
+                                                aria-label="Todas"
+                                                checked={this.selectedIds().length === p.missing.length}
+                                                disabled={this.state.adding}
+                                                onChange={(e) => {
+                                                    var on = e.target.checked;
+                                                    var selected = {};
+                                                    p.missing.forEach((s) => (selected[s.id] = on));
+                                                    this.setState({ selected: selected });
+                                                }}
+                                            />
+                                        </th>
+                                    ) : null}
                                     <th>ID</th>
                                     <th>Historia</th>
                                     <th>Tipo</th>
@@ -190,6 +304,17 @@ export default class AdminPanel extends React.Component {
                             <tbody>
                                 {p.missing.map((s) => (
                                     <tr key={s.id}>
+                                        {this.state.addMode ? (
+                                            <td>
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={'Agregar ' + s.id}
+                                                    checked={!!this.state.selected[s.id]}
+                                                    disabled={this.state.adding}
+                                                    onChange={(e) => this.toggleSelected(s.id, e.target.checked)}
+                                                />
+                                            </td>
+                                        ) : null}
                                         <td className="mono">
                                             <a href={s.editUrl} target="_blank" rel="noopener noreferrer">
                                                 {s.id}
@@ -204,6 +329,21 @@ export default class AdminPanel extends React.Component {
                                 ))}
                             </tbody>
                         </table>
+                        {this.state.addMode ? (
+                            <div className="pending-actions">
+                                <button
+                                    type="button"
+                                    className="btn btn-primary"
+                                    disabled={this.state.adding || !this.selectedIds().length}
+                                    onClick={this.addPending}
+                                >
+                                    {this.state.adding ? <Icon name="loader" spin /> : <Icon name="plus" size={15} />}{' '}
+                                    {this.state.adding
+                                        ? 'Agregando ' + this.selectedIds().length + ' al GEIR…'
+                                        : 'Agregar ' + this.selectedIds().length + (this.selectedIds().length === 1 ? ' historia' : ' historias')}
+                                </button>
+                            </div>
+                        ) : null}
                     </div>
                 ) : (
                     <div className="alert alert-ok alert-icon">

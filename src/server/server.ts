@@ -7,6 +7,7 @@ import {
     login,
     lookupTask,
     microsoftStatus,
+    addTasks,
     openDocument,
     saveTask
 } from '../application/geir.service';
@@ -225,6 +226,16 @@ app.post(
     requireSession,
     handle(async (req, res) => {
         res.json(await pendingStories(req.session!, String(req.body?.location ?? '')));
+    })
+);
+
+// Adds the chosen missing stories to the GEIR, drafted from Azure DevOps + GitLab, in one save.
+app.post(
+    '/api/admin/pending/add',
+    requireSession,
+    handle(async (req, res) => {
+        const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+        res.json(await addTasks(req.session!, String(req.body?.location ?? ''), ids));
     })
 );
 
