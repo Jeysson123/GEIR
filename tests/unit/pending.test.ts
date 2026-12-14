@@ -13,7 +13,7 @@ const item = (id: string, n: number, extra: Partial<BacklogItem> = {}): BacklogI
     id,
     title: `Historia ${id}`,
     workItemType: 'User Story',
-    state: 'Active',
+    state: 'Closed',
     assignedTo: '',
     iterationPath: `Proyecto\\Sprint ${n}`,
     parentId: '',
@@ -44,22 +44,27 @@ test('una tarea del GEIR cuenta por su historia padre', () => {
     assert.deepEqual(geirStories(['100', '200'], items).sort(), ['10', '200']);
 });
 
-test('faltan las historias del rango que no están en el GEIR, sin tareas ni eliminadas', () => {
+test('faltan las historias cerradas o resueltas del rango que no están en ningún GEIR', () => {
     const range = [sprint(2), sprint(3)];
     const items = [
         item('31', 3),
         item('20', 2),
+        item('32', 3, { state: 'Resolved' }),
         item('10', 2), // en el GEIR
+        item('11', 3), // en otro GEIR de la carpeta
         item('21', 2, { workItemType: 'Task' }),
         item('22', 2, { state: 'Removed' }),
+        item('23', 2, { state: 'Active' }), // todavía en el backlog
+        item('24', 2, { state: 'New' }),
         item('40', 4) // fuera del rango
     ];
-    const missing = missingStories(range, items, new Set(['10']));
+    const missing = missingStories(range, items, new Set(['10', '11']));
     assert.deepEqual(
         missing.map((m) => [m.id, m.sprint]),
         [
             ['20', 'Sprint 2'],
-            ['31', 'Sprint 3']
+            ['31', 'Sprint 3'],
+            ['32', 'Sprint 3']
         ]
     );
 });

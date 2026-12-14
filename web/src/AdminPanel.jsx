@@ -243,10 +243,22 @@ export default class AdminPanel extends React.Component {
             <div className="pending-result">
                 <p className="hint">
                     <Icon name="calendar" size={13} /> Se revisaron {range}. El GEIR tiene {p.inGeir}{' '}
-                    {p.inGeir === 1 ? 'historia' : 'historias'}.{' '}
+                    {p.inGeir === 1 ? 'historia' : 'historias'}. Solo cuentan las historias en estado <b>Closed</b> o{' '}
+                    <b>Resolved</b>.{' '}
                     <button type="button" className="btn btn-link btn-sm" onClick={this.loadPending}>
                         <Icon name="refresh" size={13} /> Actualizar
                     </button>
+                </p>
+                <p className="hint">
+                    <Icon name="folder" size={13} />{' '}
+                    {p.others.files.length ? (
+                        <span>
+                            Tampoco se listan las que ya están en {p.others.files.length === 1 ? 'el otro GEIR' : 'los otros ' + p.others.files.length + ' GEIR'}{' '}
+                            de la carpeta: {p.others.files.map((f) => f.name + ' (' + f.tasks + ')').join(', ')}.
+                        </span>
+                    ) : (
+                        <span>No hay otros GEIR en la carpeta{p.others.folder ? ' ' + p.others.folder : ''}.</span>
+                    )}
                 </p>
                 {p.warnings.length ? (
                     <div className="alert alert-warn alert-icon">
@@ -348,7 +360,7 @@ export default class AdminPanel extends React.Component {
                 ) : (
                     <div className="alert alert-ok alert-icon">
                         <Icon name="checkCircle" size={18} />
-                        <span>No falta ninguna historia: todas las de esos sprints ya están en el GEIR.</span>
+                        <span>No falta ninguna historia: todas las cerradas o resueltas de esos sprints ya están en un GEIR.</span>
                     </div>
                 )}
             </div>

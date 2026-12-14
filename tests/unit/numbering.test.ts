@@ -20,20 +20,21 @@ async function descriptionLines(doc: GeirDocument): Promise<{ wants: string[]; b
     return { wants: await read(layout.wantRows), benefits: await read(layout.benefitRows) };
 }
 
-test('numera "Yo Quiero" y "Para Que" 1, 2, 3… sin saltos', async () => {
+test('ordena "Yo Quiero" y "Para Que" cronológicamente y numera 1, 2, 3… sin saltos', async () => {
     let doc = await GeirDocument.load(TEMPLATE);
     for (const [id, title] of [['100001', 'Uno'], ['100002', 'Dos'], ['100003', 'Tres']]) {
         await doc.upsertTask({ ...emptyTask(id), title, benefit: `Beneficio ${title}` });
     }
     doc = await GeirDocument.load(await doc.save());
 
-    // A file numbered by hand with gaps: 1, 5, 9, and the benefits listed out of order.
+    // A file numbered by hand with gaps (1, 5, 9), lines out of chronological order and the
+    // benefits listed in yet another order.
     const ws = await (doc as any).sheet(SHEETS.description);
     const layout = await (doc as any).descriptionLayout(ws);
     const [w1, w2, w3] = layout.wantRows.slice(1);
     const [b1, b2, b3] = layout.benefitRows.slice(1);
-    ws.setText(`B${w1}`, '1 - : 100001 : Uno');
-    ws.setText(`B${w2}`, '5 - : 100002 : Dos');
+    ws.setText(`B${w1}`, '5 - : 100002 : Dos');
+    ws.setText(`B${w2}`, '1 - : 100001 : Uno');
     ws.setText(`B${w3}`, '9 - 2026-REQ-0101: 100003 - Tres');
     ws.setText(`B${b1}`, '9 - Beneficio Tres');
     ws.setText(`B${b2}`, '1 - Beneficio Uno');

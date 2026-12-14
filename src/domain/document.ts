@@ -535,8 +535,9 @@ export class GeirDocument {
     }
 
     /**
-     * Numbers the "Yo Quiero" lines 1, 2, 3… in row order, with no gaps or repeats, and
-     * rewrites "Para Que" in the same order so each benefit keeps its task's number.
+     * Puts the "Yo Quiero" lines in chronological order (by work item ID: Azure DevOps gives
+     * IDs in the order items are created) and numbers them 1, 2, 3… with no gaps or repeats;
+     * "Para Que" is rewritten in the same order so each benefit keeps its task's number.
      * A benefit is matched by its old number, else by its position; benefits with no task
      * go last. Returns the new number of every task ID.
      */
@@ -582,19 +583,25 @@ export class GeirDocument {
             }
         });
 
+        // Chronological: lower ID first; a line without an ID keeps its place after the others.
+        const order = wants
+            .map((w, k) => ({ body: w.body, benefit: benefitOf[k], id: parseTaskLine(w.body)?.id ?? null, k }))
+            .sort((a, b) =>
+                a.id && b.id ? Number(a.id) - Number(b.id) || a.k - b.k : a.id ? -1 : b.id ? 1 : a.k - b.k
+            );
+
         const benefitTexts: string[] = [];
-        wants.forEach((w, k) => {
-            const text = `${k + 1} - ${w.body}`;
+        order.forEach((line, k) => {
+            const w = wants[k];
+            const text = `${k + 1} - ${line.body}`;
             if (text !== w.text) {
                 ws.setText(`B${w.row}`, text);
             }
-            const id = parseTaskLine(text)?.id;
-            if (id) {
-                numbers.set(id, k + 1);
+            if (line.id) {
+                numbers.set(line.id, k + 1);
             }
-            const b = benefitOf[k];
-            if (b !== undefined) {
-                benefitTexts.push(`${k + 1} - ${benefits[b].body}`);
+            if (line.benefit !== undefined) {
+                benefitTexts.push(`${k + 1} - ${benefits[line.benefit].body}`);
             }
         });
         let next = wants.length;

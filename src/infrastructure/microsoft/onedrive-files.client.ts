@@ -294,6 +294,58 @@ export class OneDriveFilesClient {
         }
     }
 
+    /**
+     * The other GEIRs around a document: Excel files with "GEIR" in the name in the folder
+     * that holds the document's folder (every change has its own folder), two levels down.
+     * When the document sits at the top of the library, only its own folder is searched.
+     */
+    async geirFilesAround(
+        loc: Extract<DocumentLocation, { kind: 'sharepoint' }>,
+        limit = 60
+    ): Promise<{ siteUrl: string; folder: string; files: string[] }> {
+        const { siteUrl, serverRelativePath } = await this.normalize(loc);
+        const depth = (p: string) => p.split('/').filter(Boolean).length;
+        const libraryDepth = depth(new URL(siteUrl).pathname) + 1; // e.g. /personal/user + Documents
+        const own = path.posix.dirname(serverRelativePath);
+        const parent = path.posix.dirname(own);
+        const root = depth(parent) > libraryDepth ? parent : own;
+        const files: string[] = [];
+        const walk = async (folder: string, level: number) => {
+            if (files.length >= limit) {
+                return;
+            }
+            const res = await this.call(
+                siteUrl,
+                'GET',
+                `/_api/web/GetFolderByServerRelativePath(decodedurl='${odataPath(folder)}')` +
+                    '?$expand=Files,Folders&$select=Files/Name,Files/ServerRelativeUrl,Folders/Name,Folders/ServerRelativeUrl'
+            );
+            if (res.status !== 200) {
+                return;
+            }
+            for (const file of res.json?.Files ?? []) {
+                const url = String(file.ServerRelativeUrl ?? '');
+                if (
+                    isGeirFile(String(file.Name ?? '')) &&
+                    url.toLowerCase() !== serverRelativePath.toLowerCase() &&
+                    files.length < limit
+                ) {
+                    files.push(url);
+                }
+            }
+            if (level < 2) {
+                for (const sub of res.json?.Folders ?? []) {
+                    const name = String(sub.Name ?? '');
+                    if (name !== 'Forms' && !name.startsWith('_')) {
+                        await walk(String(sub.ServerRelativeUrl), level + 1);
+                    }
+                }
+            }
+        };
+        await walk(root, 0);
+        return { siteUrl, folder: root, files };
+    }
+
     /** Size in bytes of a file in OneDrive, or null when it is not there. */
     async size(loc: Extract<DocumentLocation, { kind: 'sharepoint' }>): Promise<number | null> {
         const { siteUrl, serverRelativePath } = await this.normalize(loc);
@@ -344,6 +396,11 @@ export class OneDriveFilesClient {
 
 /** Parts of 8 MB for large uploads. */
 export const UPLOAD_CHUNK = 8 * 1024 * 1024;
+
+/** An Excel file named like a GEIR ("N - GEIR.xlsx", "GEIR Sprint 24.xlsx"), not Excel's lock file. */
+export function isGeirFile(name: string): boolean {
+    return /\.xlsx$/i.test(name) && /geir/i.test(name) && !name.startsWith('~$');
+}
 
 function odataPath(p: string): string {
     return p

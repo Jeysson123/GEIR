@@ -17,7 +17,7 @@ already know the answer: Azure DevOps, GitLab and OneDrive.
 | Requirement ↔ story pairs | Request IDs, labels and a work plan in business days, skipping weekends and holidays |
 | A change name | One single-sheet approval workbook per approver and the sprint list |
 | Nothing else | The approval e-mails as **drafts in your own Outlook**, each with its attachment. It never sends anything |
-| The switch *Ver historias que faltan* | The stories planned in the sprints from the GEIR's first story to its last that the GEIR does not have yet; a second switch adds the chosen ones to the GEIR |
+| The switch *Ver historias que faltan* | The Closed / Resolved stories of the sprints from the document's first story to its last that neither this GEIR nor the other GEIRs of its OneDrive folder have; a second switch adds the chosen ones to the GEIR |
 | A branch name | Only the Maven and front-end projects touched by the commits of *this* change, compiled and placed in a `Deploy` folder next to the document |
 
 ## Try it

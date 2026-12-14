@@ -184,7 +184,8 @@ Happens the first time OneDrive or Outlook is needed.
 
    When there is no room it inserts rows or blocks **copying the format** of the existing ones.
    `tidyDescription()` gives every line the B:J merge, style and height of the first one.
-   On every save and delete `renumber()` numbers the "Yo Quiero" lines 1, 2, 3… in row order
+   On every save and delete `renumber()` puts the "Yo Quiero" lines in chronological order
+   (by work item ID, which Azure DevOps hands out in creation order), numbers them 1, 2, 3…
    (no gaps, no repeats) and rewrites "Para Que" in the same order: each benefit is matched by
    its old number, else by its position.
 3. `editOnline()` saves to OneDrive (see 4.11).
@@ -228,10 +229,15 @@ removes its rows and blocks from the 4 sheets and renumbers the rest 1, 2, 3….
 1. The GEIR's tasks and their parent stories are read in one batch (`workitems?ids=…`), with
    the sprint (iteration path) of each story.
 2. The team's sprints (`AZURE_TEAM`; empty = the project's default team) are put in date order,
-   and the range runs from the sprint of the GEIR's earliest story to the sprint of its latest.
-3. Every backlog item planned in those sprints (`teamsettings/iterations/{id}/workitems`; on
-   servers older than 2019, one WIQL query instead) that the GEIR does not have is listed with
-   its type, state, sprint and assignee. Tasks and removed items are left out.
+   and the range runs from the sprint of the document's first story to the sprint of its last.
+3. The other GEIRs around the document are read (`geirFilesAround()`: Excel files with "GEIR"
+   in the name in the folder that holds the document's folder, two levels down; only the
+   document's own folder when it sits at the top of the library). Their tasks and stories
+   count as present too.
+4. Every item planned in those sprints (`teamsettings/iterations/{id}/workitems`; on servers
+   older than 2019, one WIQL query instead) that no GEIR has is listed with its type, state,
+   sprint and assignee. Only **Closed** or **Resolved** items count: what is still open in the
+   backlog is not missing. Tasks are left out.
 
 **Add the missing stories** (switch "Agregar al GEIR las historias que faltan" under the list,
 `POST /api/admin/pending/add` → `addTasks()`). The user unchecks the ones not wanted; each
@@ -466,8 +472,8 @@ npm test            # 37 unit tests (node:test)
 | `sprint.test.ts` | Sprint list on the template, with and without requirement |
 | `email.test.ts` | MIME draft and e-mail bodies |
 | `microsoft-token.test.ts` | Token only in memory; no session on disk |
-| `numbering.test.ts` | "Yo Quiero" / "Para Que" numbered 1, 2, 3… after a save over gaps and after a delete, benefits kept with their task |
-| `pending.test.ts` | Sprint order, range from the first to the last story, task → parent story, missing stories without tasks or removed items |
+| `numbering.test.ts` | "Yo Quiero" / "Para Que" in chronological order and numbered 1, 2, 3… after a save over gaps and after a delete, benefits kept with their task |
+| `pending.test.ts` | Sprint order, range from the first to the last story, task → parent story, only Closed / Resolved stories that no GEIR has |
 | `upload.test.ts` | SharePoint upload: small file in one request, large jar in 8 MB parts, size checked; front end detected by `buildprod` |
 | `build.test.ts` | Projects per commit, only the GEIR's commits, `app-core` without rebuilding everything, order, jar from the pom (assembly / shade / finalName), project README or root `cd … && mvn`, Deploy folder, valid branches |
 

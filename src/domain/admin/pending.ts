@@ -1,7 +1,8 @@
 /**
- * Stories still missing from a GEIR: every backlog item of the team's sprints that run from
- * the sprint of the GEIR's first story to the sprint of its last one, minus the stories the
- * GEIR already has. Pure functions: Azure DevOps is read by the caller.
+ * Stories still missing from a GEIR: the stories finished (Closed / Resolved) in the team's
+ * sprints that run from the sprint of the document's first story to the sprint of its last
+ * one, minus the ones already in this GEIR or in the other GEIRs of its OneDrive folder.
+ * Pure functions: Azure DevOps and OneDrive are read by the caller.
  */
 
 /** One sprint of the team, as Azure DevOps lists it. */
@@ -84,18 +85,18 @@ export function sprintRange(
 
 /** Task-like types are part of a story, never a story of their own. */
 const TASK_TYPES = /^(task|tarea)$/i;
-/** Items taken out of the backlog do not count as missing. */
-const REMOVED = /^(removed|eliminad[oa]|borrad[oa])$/i;
+/** Only finished work goes in a GEIR: what is still open in the backlog does not count. */
+const DONE = /^(closed|resolved|cerrad[oa]|resuelt[oa])$/i;
 
 /**
- * Backlog items of the range that are not in the GEIR, in sprint order and then by ID.
- * `present` holds the GEIR's task IDs and their stories.
+ * Closed or resolved items of the range that are not in any GEIR, in sprint order and then
+ * by ID. `present` holds the task IDs of the GEIRs and their stories.
  */
 export function missingStories(range: Sprint[], items: BacklogItem[], present: Set<string>): MissingStory[] {
     const order = (path: string) => range.findIndex((s) => same(s.path, path));
     return items
         .filter((item) => !present.has(item.id))
-        .filter((item) => !TASK_TYPES.test(item.workItemType) && !REMOVED.test(item.state))
+        .filter((item) => !TASK_TYPES.test(item.workItemType) && DONE.test(item.state.trim()))
         .filter((item) => order(item.iterationPath) >= 0)
         .sort((a, b) => order(a.iterationPath) - order(b.iterationPath) || Number(a.id) - Number(b.id))
         .map((item) => ({
