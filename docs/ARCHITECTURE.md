@@ -237,10 +237,12 @@ removes its rows and blocks from the 4 sheets and renumbers the rest 1, 2, 3….
    (`sameGeir()`), are skipped too: otherwise its own folder name would mark its sprints as
    delivered. The tasks and stories of the rest count as present.
 3. The team's sprints (`AZURE_TEAM`; empty = the project's default team) are put in date order
-   (`pendingRange()`). Each other GEIR delivered the sprint its folder or file name says
-   (`sprintOfGeir()`: `CRQ12345 - Sprint - 17 - 2026/…` → Sprint 17); stories move to later
-   sprints, so they only decide when no name says it, and then by the sprint most of them are
-   in. The range starts after the last sprint delivered (Sprint 17 → from Sprint 18; a GEIR
+   (`pendingRange()`). The last deploy is the highest sprint a GEIR's folder or file name says
+   (`sprintOfGeir()`: `CRQ12345 - Sprint - 17 - 2026/…` → Sprint 17), matched to the board's
+   sprints by number (`boardSprintNumber()`: "Sprint 17 - 2026", "S17", "2026.17"). A GEIR whose
+   names say no sprint (`N - sprint N - …`) is not deployed yet and does not move the start; the
+   sprints of its stories never decide it, since stories move. A name with a sprint the board
+   does not have is shown as a warning. The range starts after the last deploy (Sprint 17 → from Sprint 18; a GEIR
    planned after the current sprint does not count), or at the sprint of the document's first
    story when there is no other GEIR, and ends at the current sprint on the board (the one
    Azure DevOps marks `current`; without that mark, the latest whose dates contain today).
@@ -471,7 +473,7 @@ Every `/api` route (except login) carries `Authorization: Bearer <token>`.
 
 ```bash
 npm run typecheck   # types
-npm test            # 42 unit tests (node:test)
+npm test            # 43 unit tests (node:test)
 ```
 
 | Test | What it checks |

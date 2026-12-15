@@ -119,6 +119,19 @@ export function sprintNumberIn(name: string): number | null {
     return match ? Number(match[1]) : null;
 }
 
+/**
+ * The number of a board sprint: "Sprint 17 - 2026" → 17, and also "S17", "17 - 2026" or
+ * "2026.17": its only number that is not a year. Null when it has none or several.
+ */
+export function boardSprintNumber(name: string): number | null {
+    const said = sprintNumberIn(name);
+    if (said !== null) {
+        return said;
+    }
+    const numbers = (name.match(/\d+/g) ?? []).filter((n) => !/^(19|20)\d{2}$/.test(n) && n.length <= 3);
+    return numbers.length === 1 ? Number(numbers[0]) : null;
+}
+
 const yearIn = (name: string) => /(?:^|\D)((?:19|20)\d{2})(?!\d)/.exec(name)?.[1] ?? '';
 
 /** One other GEIR of the year: where it is (folders and file name) and its stories' sprints. */
@@ -128,10 +141,10 @@ export interface OtherGeirSprints {
 }
 
 /**
- * The sprint another GEIR delivered, as an index in `ordered` (-1 when unknown). The sprint
- * its folder or file name says comes first ("CRQ12345 - Sprint - 17 - 2026/…" → Sprint 17),
- * nearest name first; stories move to later sprints, so they only decide when no name says
- * it, and then by the sprint most of them are in.
+ * The sprint another GEIR deployed, as an index in `ordered` (-1 when none, -2 when its name says a sprint the board does not have): the sprint its
+ * folder or file name says, nearest name first ("CRQ21645 - Sprint - 17 - 2026/…" →
+ * Sprint 17). A GEIR whose names say no sprint ("N - sprint N - …") is not deployed yet and
+ * does not move the start; the sprints of its stories never decide it, since stories move.
  */
 export function sprintOfGeir(ordered: Sprint[], other: OtherGeirSprints): number {
     const parts = other.where.split(/[\\/]/).filter(Boolean).reverse();
@@ -143,27 +156,13 @@ export function sprintOfGeir(ordered: Sprint[], other: OtherGeirSprints): number
         const year = yearIn(part);
         const named = ordered
             .map((s, i) => ({ s, i }))
-            .filter(({ s }) => sprintNumberIn(s.name) === n || sprintNumberIn(s.path.split('\\').pop() ?? '') === n);
+            .filter(({ s }) => boardSprintNumber(s.name) === n || boardSprintNumber(s.path.split('\\').pop() ?? '') === n);
         const sameYear = named.filter(({ s }) => year && (yearIn(s.name) === year || yearIn(s.path) === year));
         const pick = (sameYear.length ? sameYear : named).pop();
-        if (pick) {
-            return pick.i;
-        }
+        // The name says a sprint the board does not have: reported, never guessed.
+        return pick ? pick.i : -2;
     }
-    const count = new Map<number, number>();
-    for (const p of other.paths) {
-        const i = ordered.findIndex((s) => same(s.path, p));
-        if (i >= 0) {
-            count.set(i, (count.get(i) ?? 0) + 1);
-        }
-    }
-    let best = -1;
-    count.forEach((n, i) => {
-        if (best < 0 || n > count.get(best)! || (n === count.get(best) && i > best)) {
-            best = i;
-        }
-    });
-    return best;
+    return -1;
 }
 
 /**
@@ -187,6 +186,8 @@ export function pendingRange(
     coveredUpTo: Sprint | null;
     current: Sprint;
     covers: (Sprint | null)[];
+    /** Other GEIRs whose name says a sprint the board does not have (their `where`). */
+    unmatched: string[];
 } | null {
     const ordered = orderSprints(sprints);
     if (!ordered.length) {
@@ -218,7 +219,8 @@ export function pendingRange(
         last: ordered[to],
         coveredUpTo: covered >= 0 ? ordered[covered] : null,
         current: ordered[current],
-        covers: covers.map((i) => (i >= 0 ? ordered[i] : null))
+        covers: covers.map((i) => (i >= 0 ? ordered[i] : null)),
+        unmatched: others.filter((_, i) => covers[i] === -2).map((o) => o.where)
     };
 }
 

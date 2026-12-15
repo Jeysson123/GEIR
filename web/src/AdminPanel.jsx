@@ -240,12 +240,13 @@ export default class AdminPanel extends React.Component {
             );
         var start = p.coveredUpTo ? (
             <span>
-                Los otros GEIR del año ya cubren hasta <b>{p.coveredUpTo}</b>, así que se busca desde el siguiente hasta el sprint
-                actual del board (<b>{p.current}</b>).{' '}
+                El último deploy del año es el <b>{p.coveredUpTo}</b> (según el nombre de su carpeta), así que se busca desde el
+                siguiente hasta el sprint actual del board (<b>{p.current}</b>).{' '}
             </span>
         ) : (
             <span>
-                Se busca desde el sprint de la primera historia del GEIR hasta el sprint actual del board (<b>{p.current}</b>).{' '}
+                Ninguna carpeta del año dice el sprint de un deploy, así que se busca desde el sprint de la primera historia del GEIR
+                hasta el sprint actual del board (<b>{p.current}</b>).{' '}
             </span>
         );
         return (
@@ -263,7 +264,7 @@ export default class AdminPanel extends React.Component {
                     {p.others.files.length ? (
                         <span>
                             Tampoco se listan las que ya están en {p.others.files.length === 1 ? 'el otro GEIR' : 'los otros ' + p.others.files.length + ' GEIR'}{' '}
-                            del año ({p.others.folder}): {p.others.files.map((f) => f.name + ' (' + (f.sprint ? f.sprint + ', ' : '') + f.tasks + (f.tasks === 1 ? ' tarea' : ' tareas') + ')').join(', ')}.
+                            del año ({p.others.folder}): {p.others.files.map((f) => f.name + ' (' + (f.sprint ? 'deploy ' + f.sprint + ', ' : 'sin deploy, ') + f.tasks + (f.tasks === 1 ? ' tarea' : ' tareas') + ')').join(', ')}.
                         </span>
                     ) : (
                         <span>No se encontraron otros GEIR del año{p.others.folder ? ' en ' + p.others.folder : ''}.</span>

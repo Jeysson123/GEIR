@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BacklogItem, Sprint, currentSprintIndex, geirStories, missingStories, orderSprints, pendingRange, sprintNumberIn, sprintRange } from '../../src/domain/admin/pending';
+import { BacklogItem, Sprint, currentSprintIndex, geirStories, missingStories, orderSprints, pendingRange, sprintNumberIn, sprintRange, boardSprintNumber } from '../../src/domain/admin/pending';
 import { searchRoot } from '../../src/infrastructure/microsoft/onedrive-files.client';
 import { sameGeir } from '../../src/application/pending.service';
 
@@ -83,7 +83,7 @@ test('busca desde el sprint siguiente al último que cubren los otros GEIR hasta
     const p = (n: number) => `Proyecto\\Sprint ${n}`;
 
     const geir = (where: string, ...paths: string[]) => ({ where, paths });
-    const range = pendingRange(sprints, [p(17), p(18)], [geir('a.xlsx', p(10)), geir('b.xlsx', p(16), p(17)), geir('c.xlsx', p(25))], today);
+    const range = pendingRange(sprints, [p(17), p(18)], [geir('CRQ1 - Sprint 10/a.xlsx', p(10)), geir('CRQ2 - Sprint 17/b.xlsx', p(16), p(17)), geir('CRQ3 - Sprint 25/c.xlsx', p(25))], today);
     assert.equal(range?.coveredUpTo?.name, 'Sprint 17', 'el GEIR del sprint 25 (planificado) no cuenta');
     assert.equal(range?.current.name, 'Sprint 24');
     assert.deepEqual(range?.sprints.map((s) => s.name), ['Sprint 18', 'Sprint 19', 'Sprint 20', 'Sprint 21', 'Sprint 22', 'Sprint 23', 'Sprint 24']);
@@ -107,12 +107,12 @@ test('el sprint de otro GEIR sale del nombre de su carpeta, aunque sus historias
         [
             { where: '/CRQ12345 - Sprint - 17 - 2026/GEIR.xlsx', paths: [p(17), p(19), p(20)] },
             { where: '/CRQ12000 - Sprint - 16 - 2026/sub/GEIR.xlsx', paths: [p(16)] },
-            { where: '/N - sprint N - Scripting/plantilla.xlsx', paths: [p(15), p(16), p(16)] }
+            { where: '/N - sprint N - Scripting/GEIR de otro.xlsx', paths: [p(22), p(23)] }
         ],
         today
     );
     assert.equal(range?.coveredUpTo?.name, 'Sprint 17 - 2026', 'historias movidas al 19 y 20 no cuentan');
-    assert.deepEqual(range?.covers.map((s) => s?.name), ['Sprint 17 - 2026', 'Sprint 16 - 2026', 'Sprint 16 - 2026']);
+    assert.deepEqual(range?.covers.map((s) => s?.name), ['Sprint 17 - 2026', 'Sprint 16 - 2026', undefined], 'sin sprint en el nombre: no es un deploy');
     assert.equal(range?.first.name, 'Sprint 18 - 2026');
     assert.equal(range?.last.name, 'Sprint 23 - 2026');
 });
@@ -138,4 +138,13 @@ test('una copia de este mismo GEIR no cuenta como otro GEIR', () => {
     assert.equal(sameGeir(['1', '2', '3', '4'], ['1', '2', '9']), true, 'tiene la mitad de sus tareas');
     assert.equal(sameGeir(['1', '2', '3', '4'], ['1', '9']), false);
     assert.equal(sameGeir([], ['1']), false);
+});
+
+test('el número de un sprint del board aunque no diga "Sprint"', () => {
+    assert.deepEqual(['Sprint 17 - 2026', 'S17', '2026.17', '17 - 2026', 'Equipo 2026'].map(boardSprintNumber), [17, 17, 17, 17, null]);
+    const sprints = [17, 18, 19].map((n) => ({ ...sprint(n), name: `S${n}`, path: `Proyecto\\2026\\S${n}` }));
+    const p = (n: number) => `Proyecto\\2026\\S${n}`;
+    const range = pendingRange(sprints, [p(19)], [{ where: 'CRQ1 - Sprint - 17 - 2026/G.xlsx', paths: [] }, { where: 'CRQ2 - Sprint - 40/G.xlsx', paths: [] }], sprints[2].startDate);
+    assert.equal(range?.first.name, 'S18');
+    assert.deepEqual(range?.unmatched, ['CRQ2 - Sprint - 40/G.xlsx']);
 });

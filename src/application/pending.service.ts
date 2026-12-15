@@ -69,6 +69,12 @@ export async function pendingStories(session: Session, input: string): Promise<P
                 : 'No se encontraron otros GEIR del año y este no tiene tareas: agrega al menos una para saber desde qué sprint buscar.'
         );
     }
+    for (const where of range.unmatched) {
+        warnings.push(
+            `"${where}" dice un sprint que el board no tiene, así que no se tomó como deploy. ` +
+                `Sprints del board: ${sprints.slice(-6).map((s) => s.name).join(', ')}.`
+        );
+    }
     const storyIn = (sprint: Sprint) =>
         stories.find((id) => sprintRange([sprint], [pathOf(id)])) ?? '';
 
