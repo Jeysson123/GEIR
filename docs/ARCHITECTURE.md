@@ -244,7 +244,8 @@ removes its rows and blocks from the 4 sheets and renumbers the rest 1, 2, 3….
    sprints of its stories never decide it, since stories move. When the number fits several
    board sprints (a "Sprint 24" folder without year), the file's creation date picks the one of
    its year: a GEIR is never written months before its sprint. Change numbers grow over time, so
-   a GEIR whose CRQ is lower than another's cannot be a later deploy. A name that fits no board
+   a GEIR whose CRQ is lower than another's cannot be a later deploy. A name with the sprint and
+   its year (`Sprint - 17 - 2026`) is trusted as it is; these checks are only for names without year. A name that fits no board
    sprint, or breaks the CRQ order, is shown as a warning and is not a deploy. The range starts after the last deploy (Sprint 17 → from Sprint 18; a GEIR
    planned after the current sprint does not count), or at the sprint of the document's first
    story when there is no other GEIR, and ends at the current sprint on the board (the one
@@ -476,7 +477,7 @@ Every `/api` route (except login) carries `Authorization: Bearer <token>`.
 
 ```bash
 npm run typecheck   # types
-npm test            # 44 unit tests (node:test)
+npm test            # 45 unit tests (node:test)
 ```
 
 | Test | What it checks |

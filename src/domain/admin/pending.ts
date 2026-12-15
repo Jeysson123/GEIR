@@ -163,7 +163,11 @@ export function sprintOfGeir(ordered: Sprint[], other: OtherGeirSprints): number
             .map((s, i) => ({ s, i }))
             .filter(({ s }) => boardSprintNumber(s.name) === n || boardSprintNumber(s.path.split('\\').pop() ?? '') === n);
         const sameYear = named.filter(({ s }) => year && (yearIn(s.name) === year || yearIn(s.path) === year));
-        let candidates = sameYear.length ? sameYear : named;
+        if (sameYear.length) {
+            // The name says the sprint and its year ("Sprint - 17 - 2026"): trusted as it is.
+            return sameYear[sameYear.length - 1].i;
+        }
+        let candidates = named;
         const created = other.created ?? '';
         if (created && !Number.isNaN(Date.parse(created))) {
             // A GEIR is written around its deploy: never months before its sprint starts (a
@@ -214,9 +218,15 @@ export function pendingRange(
     const covers = others.map((other) => sprintOfGeir(ordered, other));
     // Change numbers grow over time: a GEIR whose CRQ is lower than another's cannot be a later
     // deploy (CRQ13000 "Sprint 24" after CRQ21000 "Sprint 17" is a name from another year).
+    // Only names without their year are checked: "Sprint - 17 - 2026" is trusted as it is.
     const crq = others.map((o) => Number(/CRQ\s*-?\s*(\d{3,})/i.exec(o.where)?.[1] ?? NaN));
+    const withYear = others.map((o, i) => {
+        const s = covers[i] >= 0 ? ordered[covers[i]] : null;
+        const year = s ? yearIn(s.name) || yearIn(s.path) : '';
+        return !!year && o.where.split(/[\\/]/).some((part) => sprintNumberIn(part) !== null && yearIn(part) === year);
+    });
     covers.forEach((end, i) => {
-        if (end >= 0 && crq[i] && covers.some((other, j) => other >= 0 && crq[j] > crq[i] && other < end)) {
+        if (end >= 0 && !withYear[i] && crq[i] && covers.some((other, j) => other >= 0 && crq[j] > crq[i] && other < end)) {
             covers[i] = -2;
         }
     });

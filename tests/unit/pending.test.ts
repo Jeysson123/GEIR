@@ -180,3 +180,18 @@ test('un "Sprint 24" creado a inicio de año es el del año pasado, no el actual
     assert.equal(late?.first.name, 'Equipo Sprint 18 - 2026', 'un CRQ más viejo no es un deploy más nuevo');
     assert.deepEqual(late?.unmatched, ['CRQ13000 - Sprint 24/GEIR.xlsx']);
 });
+
+test('una carpeta con sprint y año es el último deploy aunque el GEIR se creara antes o haya un CRQ más nuevo', () => {
+    const sprints = [16, 17, 18, 24].map((n, i) => ({ ...sprint(n), name: `Equipo Sprint ${n} - 2026`, path: `P\\Equipo Sprint ${n} - 2026`, startDate: ['2026-08-01', '2026-08-15', '2026-09-01', '2026-12-01'][i], finishDate: ['2026-08-14', '2026-08-31', '2026-09-14', '2026-12-31'][i] }));
+    const range = pendingRange(
+        sprints,
+        ['P\\Equipo Sprint 24 - 2026'],
+        [
+            { where: 'CRQ2 - Sprint - 17 - 2026/GEIR.xlsx', paths: [], created: '2026-05-01' },
+            { where: 'CRQ3 - Sprint - 16 - 2026/GEIR.xlsx', paths: [], created: '2026-08-10' }
+        ],
+        '2026-12-15'
+    );
+    assert.equal(range?.coveredUpTo?.name, 'Equipo Sprint 17 - 2026');
+    assert.equal(range?.first.name, 'Equipo Sprint 18 - 2026', 'el sprint desplegado no se vuelve a buscar');
+});
