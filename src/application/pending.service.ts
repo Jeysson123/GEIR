@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { BacklogItem, MissingStory, Sprint, geirStories, missingStories, sprintRange } from '../domain/admin/pending';
-import { DocumentLocation, isGeirFile } from '../infrastructure/microsoft/onedrive-files.client';
+import { BacklogItem, MissingStory, Sprint, geirStories, missingStories, pendingRange, sprintRange } from '../domain/admin/pending';
+import { DocumentLocation, isWorkbookFile, searchRoot } from '../infrastructure/microsoft/onedrive-files.client';
 import { MOCK, UserError, azure, loadDocument, locate, readDocument, withMicrosoft } from './geir.service';
 import { Session } from './session';
 
@@ -9,17 +9,20 @@ export interface PendingResult {
     sprints: { name: string; startDate: string; finishDate: string }[];
     first: { id: string; sprint: string };
     last: { id: string; sprint: string };
+    /** Last sprint the other GEIRs of the year already cover ('' when none), and the board's current one. */
+    coveredUpTo: string;
+    current: string;
     inGeir: number; // stories of the GEIR
-    /** The other GEIRs read from the same OneDrive folder, with how many tasks each has. */
+    /** The other GEIRs of the year folder, with how many tasks each has. */
     others: { folder: string; files: { name: string; tasks: number }[] };
     missing: MissingStory[];
     warnings: string[];
 }
 
 /**
- * Admin option "historias que faltan": the stories finished (Closed / Resolved) in the team's
- * sprints from the sprint of the document's first story to the sprint of its last one, that
- * are neither in this GEIR nor in the other GEIRs of its OneDrive folder. Only reads.
+ * Admin option "historias que faltan": the stories finished (Closed / Resolved) in the sprints
+ * no GEIR of the year has delivered yet, up to the current sprint on the board, that are
+ * neither in this GEIR nor in the other GEIRs of the year folder. Only reads.
  */
 export async function pendingStories(session: Session, input: string): Promise<PendingResult> {
     const location = locate(input);
@@ -28,9 +31,6 @@ export async function pendingStories(session: Session, input: string): Promise<P
         throw new UserError('Ese GEIR todavía no existe: ábrelo primero (paso 1).');
     }
     const taskIds = (await (await loadDocument(stored.data)).listTasks()).map((t) => t.id);
-    if (!taskIds.length) {
-        throw new UserError('El GEIR no tiene tareas todavía: agrega al menos una para saber desde qué sprint buscar.');
-    }
     const reader = MOCK ? mockReader(taskIds) : await azureReader(session);
     const warnings: string[] = [];
 
@@ -45,33 +45,41 @@ export async function pendingStories(session: Session, input: string): Promise<P
     taskIds.filter((id) => !known.has(id)).forEach((id) => warnings.push(`Azure DevOps no encontró la tarea ${id} del GEIR.`));
     const stories = geirStories(taskIds, known);
 
-    // 2. The sprints from the first story of the document to the last one.
-    const sprints = await reader.sprints();
-    const pathOf = (id: string) => known.get(id)?.iterationPath ?? '';
-    const inSprint = stories.filter((id) => sprintRange(sprints, [pathOf(id)]));
-    const firstId = inSprint[0];
-    const lastId = inSprint[inSprint.length - 1];
-    const range = firstId ? sprintRange(sprints, [pathOf(firstId), pathOf(lastId)]) : null;
-    if (!range) {
-        throw new UserError(
-            'Las historias del GEIR no están en ningún sprint del equipo en Azure DevOps (revisa AZURE_TEAM en .env.local).'
-        );
-    }
-    const sprintOf = (id: string) => sprintRange(sprints, [pathOf(id)])!.first.name;
-
-    // 3. The other GEIRs of the folder: what they have is not missing either.
+    // 2. The other GEIRs of the year: what they have is not missing, and the sprints they
+    //    cover are already delivered.
     const others = await otherGeirs(session, location, warnings);
     const otherIds = [...new Set(others.files.flatMap((f) => f.ids))];
     await withParents(otherIds);
     const present = new Set([...taskIds, ...stories, ...otherIds, ...geirStories(otherIds, known)]);
+
+    // 3. The sprints nobody delivered yet, up to the current sprint on the board.
+    const sprints = await reader.sprints();
+    const pathOf = (id: string) => known.get(id)?.iterationPath ?? '';
+    const range = pendingRange(
+        sprints,
+        stories.map(pathOf),
+        others.files.map((f) => geirStories(f.ids, known).map(pathOf)),
+        new Date().toISOString().slice(0, 10)
+    );
+    if (!range) {
+        throw new UserError(
+            taskIds.length || !sprints.length
+                ? 'Las historias del GEIR no están en ningún sprint del equipo en Azure DevOps (revisa AZURE_TEAM en .env.local).'
+                : 'No se encontraron otros GEIR del año y este no tiene tareas: agrega al menos una para saber desde qué sprint buscar.'
+        );
+    }
+    const storyIn = (sprint: Sprint) =>
+        stories.find((id) => sprintRange([sprint], [pathOf(id)])) ?? '';
 
     // 4. Every story planned in those sprints, minus the ones some GEIR has; only Closed / Resolved.
     const ids = await reader.sprintItems(range.sprints);
     const items = await reader.items(ids.filter((id) => !present.has(id)));
     return {
         sprints: range.sprints.map((s) => ({ name: s.name, startDate: s.startDate, finishDate: s.finishDate })),
-        first: { id: firstId, sprint: sprintOf(firstId) },
-        last: { id: lastId, sprint: sprintOf(lastId) },
+        first: { id: storyIn(range.first), sprint: range.first.name },
+        last: { id: storyIn(range.last), sprint: range.last.name },
+        coveredUpTo: range.coveredUpTo?.name ?? '',
+        current: range.current.name,
         inGeir: stories.length,
         others: { folder: others.folder, files: others.files.map((f) => ({ name: f.name, tasks: f.ids.length })) },
         missing: missingStories(range.sprints, items, present),
@@ -84,7 +92,10 @@ interface OtherGeir {
     ids: string[];
 }
 
-/** Reads the task IDs of the other GEIRs around the document (see geirFilesAround). */
+/**
+ * Reads the task IDs of the other GEIRs of the year (see geirFilesAround). Every workbook is
+ * opened; the ones without the GEIR sheets (plans, evidences) are skipped quietly.
+ */
 async function otherGeirs(
     session: Session,
     location: DocumentLocation,
@@ -111,10 +122,16 @@ async function otherGeirs(
     for (const file of found) {
         try {
             const stored = await readDocument(session, file.location);
-            if (stored.data) {
-                const tasks = await (await loadDocument(stored.data)).listTasks();
-                files.push({ name: file.name, ids: tasks.map((t) => t.id) });
+            if (!stored.data) {
+                continue;
             }
+            let tasks;
+            try {
+                tasks = await (await loadDocument(stored.data)).listTasks();
+            } catch {
+                continue; // not a GEIR
+            }
+            files.push({ name: file.name, ids: tasks.map((t) => t.id) });
         } catch (error: any) {
             warnings.push(`No se pudo leer ${file.name}: ${error.message}`);
         }
@@ -122,12 +139,10 @@ async function otherGeirs(
     return { folder, files };
 }
 
-/** Same rule as geirFilesAround, on disk: the parent of the document's folder, two levels down. */
-function localGeirsAround(filePath: string, limit = 60) {
+/** Same rule as geirFilesAround, on disk: the year folder above the document, three levels down. */
+function localGeirsAround(filePath: string, limit = 120) {
     const self = path.resolve(filePath).toLowerCase();
-    const own = path.dirname(path.resolve(filePath));
-    const parent = path.dirname(own);
-    const root = parent !== own && path.dirname(parent) !== parent ? parent : own;
+    const root = searchRoot(path.resolve(filePath), 1);
     const found: { name: string; location: DocumentLocation }[] = [];
     const walk = (folder: string, level: number) => {
         let entries: fs.Dirent[];
@@ -141,9 +156,9 @@ function localGeirsAround(filePath: string, limit = 60) {
             if (found.length >= limit) {
                 return;
             }
-            if (entry.isFile() && isGeirFile(entry.name) && full.toLowerCase() !== self) {
+            if (entry.isFile() && isWorkbookFile(entry.name) && full.toLowerCase() !== self) {
                 found.push({ name: entry.name, location: { kind: 'local', filePath: full } });
-            } else if (entry.isDirectory() && level < 2 && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
+            } else if (entry.isDirectory() && level < 3 && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
                 walk(full, level + 1);
             }
         }
@@ -205,7 +220,8 @@ function mockReader(taskIds: string[]): Reader {
         item('900103', 'Exportar el reporte a PDF', sprints[3].path),
         item('900104', 'Historia eliminada del backlog', sprints[2].path, 'User Story', 'Removed'),
         item('900105', 'Historia de un sprint anterior', sprints[0].path),
-        item('900106', 'Historia todavía en el backlog', sprints[2].path, 'User Story', 'Active')
+        item('900106', 'Historia todavía en el backlog', sprints[2].path, 'User Story', 'Active'),
+        item('900107', 'Historia cerrada en el sprint actual', sprints[4].path)
     ];
     const all = [...geir, ...others];
     return {

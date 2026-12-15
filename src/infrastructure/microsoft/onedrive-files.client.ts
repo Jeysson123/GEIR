@@ -295,20 +295,18 @@ export class OneDriveFilesClient {
     }
 
     /**
-     * The other GEIRs around a document: Excel files with "GEIR" in the name in the folder
-     * that holds the document's folder (every change has its own folder), two levels down.
-     * When the document sits at the top of the library, only its own folder is searched.
+     * The other GEIRs of the year: every Excel file under the year folder that holds the
+     * document (…/Cambios/2026/CRQ… - Sprint 17 - 2026/…), three levels down. The year folder
+     * is found from the document's own link. Without a year folder above it, the folder that
+     * holds the document's folder is used (never the top of the library). Which files are
+     * GEIRs is decided by the caller, by opening them.
      */
     async geirFilesAround(
         loc: Extract<DocumentLocation, { kind: 'sharepoint' }>,
-        limit = 60
+        limit = 120
     ): Promise<{ siteUrl: string; folder: string; files: string[] }> {
         const { siteUrl, serverRelativePath } = await this.normalize(loc);
-        const depth = (p: string) => p.split('/').filter(Boolean).length;
-        const libraryDepth = depth(new URL(siteUrl).pathname) + 1; // e.g. /personal/user + Documents
-        const own = path.posix.dirname(serverRelativePath);
-        const parent = path.posix.dirname(own);
-        const root = depth(parent) > libraryDepth ? parent : own;
+        const root = searchRoot(serverRelativePath, depthOf(new URL(siteUrl).pathname) + 1);
         const files: string[] = [];
         const walk = async (folder: string, level: number) => {
             if (files.length >= limit) {
@@ -326,14 +324,14 @@ export class OneDriveFilesClient {
             for (const file of res.json?.Files ?? []) {
                 const url = String(file.ServerRelativeUrl ?? '');
                 if (
-                    isGeirFile(String(file.Name ?? '')) &&
+                    isWorkbookFile(String(file.Name ?? '')) &&
                     url.toLowerCase() !== serverRelativePath.toLowerCase() &&
                     files.length < limit
                 ) {
                     files.push(url);
                 }
             }
-            if (level < 2) {
+            if (level < 3) {
                 for (const sub of res.json?.Folders ?? []) {
                     const name = String(sub.Name ?? '');
                     if (name !== 'Forms' && !name.startsWith('_')) {
@@ -397,9 +395,41 @@ export class OneDriveFilesClient {
 /** Parts of 8 MB for large uploads. */
 export const UPLOAD_CHUNK = 8 * 1024 * 1024;
 
-/** An Excel file named like a GEIR ("N - GEIR.xlsx", "GEIR Sprint 24.xlsx"), not Excel's lock file. */
-export function isGeirFile(name: string): boolean {
-    return /\.xlsx$/i.test(name) && /geir/i.test(name) && !name.startsWith('~$');
+/** An Excel workbook that may be a GEIR (any name), not Excel's "~$" lock file. */
+export function isWorkbookFile(name: string): boolean {
+    return /\.xlsx$/i.test(name) && !name.startsWith('~$');
+}
+
+function depthOf(p: string): number {
+    return p.split(/[\\/]/).filter(Boolean).length;
+}
+
+/**
+ * Where to look for the other GEIRs of a document (paths with "/" or "\"): the nearest year
+ * folder above it ("2026"), preferring the current year; otherwise the folder that holds the
+ * document's folder, unless that is at or above `minDepth` (the top of the library), in which
+ * case the document's own folder.
+ */
+export function searchRoot(filePath: string, minDepth: number, year = new Date().getFullYear()): string {
+    const sep = filePath.includes('\\') && !filePath.includes('/') ? '\\' : '/';
+    const parts = filePath.split(sep);
+    const folders = parts.slice(0, -1);
+    const isYear = (name: string) => /^(19|20)\d{2}$/.test(name.trim());
+    let index = folders.map((name) => name.trim()).lastIndexOf(String(year));
+    if (index < 0) {
+        for (let i = folders.length - 1; i >= 0; i--) {
+            if (isYear(folders[i])) {
+                index = i;
+                break;
+            }
+        }
+    }
+    if (index >= 0 && depthOf(folders.slice(0, index + 1).join(sep)) > minDepth - 1) {
+        return folders.slice(0, index + 1).join(sep);
+    }
+    const own = folders.join(sep);
+    const parent = folders.slice(0, -1).join(sep);
+    return depthOf(parent) > minDepth ? parent : own;
 }
 
 function odataPath(p: string): string {

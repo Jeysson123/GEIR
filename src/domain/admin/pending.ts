@@ -83,6 +83,72 @@ export function sprintRange(
     return { sprints: ordered.slice(from, to + 1), first: ordered[from], last: ordered[to] };
 }
 
+/**
+ * The team's current sprint on the board: the one whose dates contain `today`; otherwise the
+ * last one already started; otherwise the last one. Index in `ordered`.
+ */
+export function currentSprintIndex(ordered: Sprint[], today: string): number {
+    const inside = ordered.findIndex((s) => s.startDate && s.finishDate && s.startDate <= today && today <= s.finishDate);
+    if (inside >= 0) {
+        return inside;
+    }
+    let started = -1;
+    ordered.forEach((s, i) => {
+        if (s.startDate && s.startDate <= today) {
+            started = i;
+        }
+    });
+    return started >= 0 ? started : ordered.length - 1;
+}
+
+/**
+ * Sprints to search for a GEIR: every sprint no GEIR of the year has delivered yet, up to the
+ * current sprint on the board. It starts after the last sprint the other GEIRs cover (e.g.
+ * CRQ… Sprint 17 → from Sprint 18) and ends at the current sprint (e.g. Sprint 24). With no
+ * other GEIR it starts at the sprint of the document's first story.
+ * `docPaths` are the iteration paths of the document's stories in document order;
+ * `otherPaths` one list per other GEIR. Null when there is nothing to start from.
+ */
+export function pendingRange(
+    sprints: Sprint[],
+    docPaths: string[],
+    otherPaths: string[][],
+    today: string
+): { sprints: Sprint[]; first: Sprint; last: Sprint; coveredUpTo: Sprint | null; current: Sprint } | null {
+    const ordered = orderSprints(sprints);
+    if (!ordered.length) {
+        return null;
+    }
+    const position = (p: string) => ordered.findIndex((s) => same(s.path, p));
+    const current = currentSprintIndex(ordered, today);
+    let covered = -1;
+    for (const paths of otherPaths) {
+        const found = paths.map(position).filter((i) => i >= 0);
+        // A GEIR of a future sprint (planned ahead) does not move the start.
+        const end = found.length ? Math.max(...found) : -1;
+        if (end >= 0 && end <= current) {
+            covered = Math.max(covered, end);
+        }
+    }
+    const located = docPaths.map(position).filter((i) => i >= 0);
+    let from: number;
+    if (covered >= 0) {
+        from = Math.min(covered + 1, current);
+    } else if (located.length) {
+        from = Math.min(...located);
+    } else {
+        return null;
+    }
+    const to = Math.max(current, from);
+    return {
+        sprints: ordered.slice(from, to + 1),
+        first: ordered[from],
+        last: ordered[to],
+        coveredUpTo: covered >= 0 ? ordered[covered] : null,
+        current: ordered[current]
+    };
+}
+
 /** Task-like types are part of a story, never a story of their own. */
 const TASK_TYPES = /^(task|tarea)$/i;
 /** Only finished work goes in a GEIR: what is still open in the backlog does not count. */

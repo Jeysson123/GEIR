@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BacklogItem, Sprint, geirStories, missingStories, orderSprints, sprintRange } from '../../src/domain/admin/pending';
+import { BacklogItem, Sprint, geirStories, missingStories, orderSprints, pendingRange, sprintRange } from '../../src/domain/admin/pending';
+import { searchRoot } from '../../src/infrastructure/microsoft/onedrive-files.client';
 
 const sprint = (n: number, startDate = `2026-${String(n).padStart(2, '0')}-01`): Sprint => ({
     id: `s${n}`,
@@ -67,4 +68,35 @@ test('faltan las historias cerradas o resueltas del rango que no están en ning�
             ['32', 'Sprint 3']
         ]
     );
+});
+
+test('busca desde el sprint siguiente al último que cubren los otros GEIR hasta el sprint actual del board', () => {
+    // Sprints de dos semanas: el 15 empieza el 2026-07-01.
+    const twoWeeks = (n: number): Sprint => {
+        const start = new Date(Date.UTC(2026, 6, 1 + (n - 15) * 14));
+        const finish = new Date(start.getTime() + 13 * 86400000);
+        return { ...sprint(n), startDate: start.toISOString().slice(0, 10), finishDate: finish.toISOString().slice(0, 10) };
+    };
+    const sprints = [15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25].map(twoWeeks);
+    const today = twoWeeks(24).startDate; // estamos en el sprint 24
+    const p = (n: number) => `Proyecto\\Sprint ${n}`;
+
+    const range = pendingRange(sprints, [p(17), p(18)], [[p(10)], [p(16), p(17)], [p(25)]], today);
+    assert.equal(range?.coveredUpTo?.name, 'Sprint 17', 'el GEIR del sprint 25 (planificado) no cuenta');
+    assert.equal(range?.current.name, 'Sprint 24');
+    assert.deepEqual(range?.sprints.map((s) => s.name), ['Sprint 18', 'Sprint 19', 'Sprint 20', 'Sprint 21', 'Sprint 22', 'Sprint 23', 'Sprint 24']);
+
+    const alone = pendingRange(sprints, [p(20), p(21)], [], today);
+    assert.deepEqual([alone?.first.name, alone?.last.name, alone?.coveredUpTo], ['Sprint 20', 'Sprint 24', null]);
+    assert.equal(pendingRange(sprints, [], [], today), null, 'sin GEIR ni historias no hay desde dónde empezar');
+});
+
+test('los otros GEIR se buscan en la carpeta del año del enlace', () => {
+    const lib = '/personal/usuario/Documents';
+    assert.equal(searchRoot(`${lib}/EQUIPO/Cambios/2026/N - sprint N/N - GEIR.xlsx`, 3, 2026), `${lib}/EQUIPO/Cambios/2026`);
+    assert.equal(searchRoot(`${lib}/Cambios/2026/CRQ1 - Sprint 17/sub/N - GEIR.xlsx`, 3, 2026), `${lib}/Cambios/2026`);
+    assert.equal(searchRoot(`${lib}/Cambios/2025/CRQ1/N - GEIR.xlsx`, 3, 2026), `${lib}/Cambios/2025`, 'otro año: el más cercano');
+    assert.equal(searchRoot(`${lib}/Cambios/CRQ1/N - GEIR.xlsx`, 3, 2026), `${lib}/Cambios`, 'sin año: la carpeta de arriba');
+    assert.equal(searchRoot(`${lib}/Cambios/N - GEIR.xlsx`, 3, 2026), `${lib}/Cambios`, 'nunca toda la biblioteca');
+    assert.equal(searchRoot('C:\\GEIR\\2026\\CRQ1\\N - GEIR.xlsx', 1, 2026), 'C:\\GEIR\\2026');
 });

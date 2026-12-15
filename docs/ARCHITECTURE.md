@@ -228,12 +228,17 @@ removes its rows and blocks from the 4 sheets and renumbers the rest 1, 2, 3….
 
 1. The GEIR's tasks and their parent stories are read in one batch (`workitems?ids=…`), with
    the sprint (iteration path) of each story.
-2. The team's sprints (`AZURE_TEAM`; empty = the project's default team) are put in date order,
-   and the range runs from the sprint of the document's first story to the sprint of its last.
-3. The other GEIRs around the document are read (`geirFilesAround()`: Excel files with "GEIR"
-   in the name in the folder that holds the document's folder, two levels down; only the
-   document's own folder when it sits at the top of the library). Their tasks and stories
-   count as present too.
+2. The other GEIRs of the year are read. From the document's own link, `searchRoot()` finds the
+   year folder above it (e.g. `…/Cambios/2026`, the current year first); without one, the folder
+   that holds the document's folder, never the top of the library. `geirFilesAround()` lists
+   every Excel file there, three levels down, and each one is opened: the ones without the GEIR
+   sheets (plans, evidences) are skipped, so a GEIR may have any name. Their tasks and stories
+   count as present.
+3. The team's sprints (`AZURE_TEAM`; empty = the project's default team) are put in date order
+   (`pendingRange()`). The range starts after the last sprint the other GEIRs cover (e.g. a
+   "Sprint 17" GEIR → from Sprint 18; a GEIR planned after the current sprint does not count),
+   or at the sprint of the document's first story when there is no other GEIR, and ends at the
+   current sprint on the board (the one whose dates contain today).
 4. Every item planned in those sprints (`teamsettings/iterations/{id}/workitems`; on servers
    older than 2019, one WIQL query instead) that no GEIR has is listed with its type, state,
    sprint and assignee. Only **Closed** or **Resolved** items count: what is still open in the
@@ -460,7 +465,7 @@ Every `/api` route (except login) carries `Authorization: Bearer <token>`.
 
 ```bash
 npm run typecheck   # types
-npm test            # 37 unit tests (node:test)
+npm test            # 39 unit tests (node:test)
 ```
 
 | Test | What it checks |
@@ -473,7 +478,7 @@ npm test            # 37 unit tests (node:test)
 | `email.test.ts` | MIME draft and e-mail bodies |
 | `microsoft-token.test.ts` | Token only in memory; no session on disk |
 | `numbering.test.ts` | "Yo Quiero" / "Para Que" in chronological order and numbered 1, 2, 3… after a save over gaps and after a delete, benefits kept with their task |
-| `pending.test.ts` | Sprint order, range from the first to the last story, task → parent story, only Closed / Resolved stories that no GEIR has |
+| `pending.test.ts` | Sprint order, task → parent story, range from the sprint after the other GEIRs to the current sprint, year folder from the link, only Closed / Resolved stories that no GEIR has |
 | `upload.test.ts` | SharePoint upload: small file in one request, large jar in 8 MB parts, size checked; front end detected by `buildprod` |
 | `build.test.ts` | Projects per commit, only the GEIR's commits, `app-core` without rebuilding everything, order, jar from the pom (assembly / shade / finalName), project README or root `cd … && mvn`, Deploy folder, valid branches |
 

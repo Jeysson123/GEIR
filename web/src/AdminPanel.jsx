@@ -235,14 +235,23 @@ export default class AdminPanel extends React.Component {
                 </span>
             ) : (
                 <span>
-                    los {p.sprints.length} sprints de <b>{p.first.sprint}</b> (historia {p.first.id}) a <b>{p.last.sprint}</b>{' '}
-                    (historia {p.last.id})
+                    los {p.sprints.length} sprints de <b>{p.first.sprint}</b> a <b>{p.last.sprint}</b>
                 </span>
             );
+        var start = p.coveredUpTo ? (
+            <span>
+                Los otros GEIR del año ya cubren hasta <b>{p.coveredUpTo}</b>, así que se busca desde el siguiente hasta el sprint
+                actual del board (<b>{p.current}</b>).{' '}
+            </span>
+        ) : (
+            <span>
+                Se busca desde el sprint de la primera historia del GEIR hasta el sprint actual del board (<b>{p.current}</b>).{' '}
+            </span>
+        );
         return (
             <div className="pending-result">
                 <p className="hint">
-                    <Icon name="calendar" size={13} /> Se revisaron {range}. El GEIR tiene {p.inGeir}{' '}
+                    <Icon name="calendar" size={13} /> {start}Se revisaron {range}. El GEIR tiene {p.inGeir}{' '}
                     {p.inGeir === 1 ? 'historia' : 'historias'}. Solo cuentan las historias en estado <b>Closed</b> o{' '}
                     <b>Resolved</b>.{' '}
                     <button type="button" className="btn btn-link btn-sm" onClick={this.loadPending}>
@@ -254,10 +263,10 @@ export default class AdminPanel extends React.Component {
                     {p.others.files.length ? (
                         <span>
                             Tampoco se listan las que ya están en {p.others.files.length === 1 ? 'el otro GEIR' : 'los otros ' + p.others.files.length + ' GEIR'}{' '}
-                            de la carpeta: {p.others.files.map((f) => f.name + ' (' + f.tasks + ')').join(', ')}.
+                            del año ({p.others.folder}): {p.others.files.map((f) => f.name + ' (' + f.tasks + ')').join(', ')}.
                         </span>
                     ) : (
-                        <span>No hay otros GEIR en la carpeta{p.others.folder ? ' ' + p.others.folder : ''}.</span>
+                        <span>No se encontraron otros GEIR del año{p.others.folder ? ' en ' + p.others.folder : ''}.</span>
                     )}
                 </p>
                 {p.warnings.length ? (
