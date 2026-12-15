@@ -260,18 +260,20 @@ export function pendingRange(
 
 /** Task-like types are part of a story, never a story of their own. */
 const TASK_TYPES = /^(task|tarea)$/i;
+/** Only user stories and IMs go in a GEIR: bugs and every other type are left out. */
+const STORY_TYPES = /^(user story|historia de usuario|im)$/i;
 /** Only finished work goes in a GEIR: what is still open in the backlog does not count. */
 const DONE = /^(closed|resolved|cerrad[oa]|resuelt[oa])$/i;
 
 /**
- * Closed or resolved items of the range that are not in any GEIR, in sprint order and then
+ * Closed or resolved user stories and IMs of the range that are not in any GEIR, in sprint order and then
  * by ID. `present` holds the task IDs of the GEIRs and their stories.
  */
 export function missingStories(range: Sprint[], items: BacklogItem[], present: Set<string>): MissingStory[] {
     const order = (path: string) => range.findIndex((s) => same(s.path, path));
     return items
         .filter((item) => !present.has(item.id))
-        .filter((item) => !TASK_TYPES.test(item.workItemType) && DONE.test(item.state.trim()))
+        .filter((item) => !TASK_TYPES.test(item.workItemType) && STORY_TYPES.test(item.workItemType.trim()) && DONE.test(item.state.trim()))
         .filter((item) => order(item.iterationPath) >= 0)
         .sort((a, b) => order(a.iterationPath) - order(b.iterationPath) || Number(a.id) - Number(b.id))
         .map((item) => ({

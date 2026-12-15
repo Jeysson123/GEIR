@@ -58,13 +58,16 @@ test('faltan las historias cerradas o resueltas del rango que no están en ning�
         item('22', 2, { state: 'Removed' }),
         item('23', 2, { state: 'Active' }), // todavía en el backlog
         item('24', 2, { state: 'New' }),
-        item('40', 4) // fuera del rango
+        item('40', 4), // fuera del rango
+        item('25', 2, { workItemType: 'Bug' }), // los bugs no van
+        item('26', 2, { workItemType: 'IM' })
     ];
     const missing = missingStories(range, items, new Set(['10', '11']));
     assert.deepEqual(
         missing.map((m) => [m.id, m.sprint]),
         [
             ['20', 'Sprint 2'],
+            ['26', 'Sprint 2'],
             ['31', 'Sprint 3'],
             ['32', 'Sprint 3']
         ]

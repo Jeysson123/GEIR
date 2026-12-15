@@ -253,8 +253,8 @@ export default class AdminPanel extends React.Component {
             <div className="pending-result">
                 <p className="hint">
                     <Icon name="calendar" size={13} /> {start}Se revisaron {range}. El GEIR tiene {p.inGeir}{' '}
-                    {p.inGeir === 1 ? 'historia' : 'historias'}. Solo cuentan las historias en estado <b>Closed</b> o{' '}
-                    <b>Resolved</b>.{' '}
+                    {p.inGeir === 1 ? 'historia' : 'historias'}. Solo cuentan las <b>User Story</b> y los <b>IM</b> en estado <b>Closed</b> o{' '}
+                    <b>Resolved</b> (sin bugs).{' '}
                     <button type="button" className="btn btn-link btn-sm" onClick={this.loadPending}>
                         <Icon name="refresh" size={13} /> Actualizar
                     </button>

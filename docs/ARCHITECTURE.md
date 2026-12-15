@@ -251,7 +251,7 @@ removes its rows and blocks from the 4 sheets and renumbers the rest 1, 2, 3….
    story when there is no other GEIR, and ends at the current sprint on the board (the one
    Azure DevOps marks `current`; without that mark, the latest whose dates contain today).
 4. Every item planned in those sprints that no GEIR has is listed with its type, state,
-   sprint and assignee. Only **Closed** or **Resolved** items count: what is still open in the
+   sprint and assignee. Only **User Stories** and **IMs** in state **Closed** or **Resolved** count (no bugs): what is still open in the
    backlog is not missing. Tasks are left out. The items come from a WIQL query on the
    sprints' iteration paths (any area path) together with `teamsettings/iterations/{id}/workitems`
    (only the team's area paths), so a story filed under another area is not left out.
