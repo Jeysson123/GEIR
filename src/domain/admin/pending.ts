@@ -142,7 +142,7 @@ export interface OtherGeirSprints {
 
 /**
  * The sprint another GEIR deployed, as an index in `ordered` (-1 when none, -2 when its name says a sprint the board does not have): the sprint its
- * folder or file name says, nearest name first ("CRQ21645 - Sprint - 17 - 2026/…" →
+ * folder or file name says, nearest name first ("CRQ12345 - Sprint - 17 - 2026/…" →
  * Sprint 17). A GEIR whose names say no sprint ("N - sprint N - …") is not deployed yet and
  * does not move the start; the sprints of its stories never decide it, since stories move.
  */
