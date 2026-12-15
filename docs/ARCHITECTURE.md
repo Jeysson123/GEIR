@@ -235,14 +235,18 @@ removes its rows and blocks from the 4 sheets and renumbers the rest 1, 2, 3….
    sheets (plans, evidences) are skipped, so a GEIR may have any name. Their tasks and stories
    count as present.
 3. The team's sprints (`AZURE_TEAM`; empty = the project's default team) are put in date order
-   (`pendingRange()`). The range starts after the last sprint the other GEIRs cover (e.g. a
-   "Sprint 17" GEIR → from Sprint 18; a GEIR planned after the current sprint does not count),
-   or at the sprint of the document's first story when there is no other GEIR, and ends at the
-   current sprint on the board (the one whose dates contain today).
-4. Every item planned in those sprints (`teamsettings/iterations/{id}/workitems`; on servers
-   older than 2019, one WIQL query instead) that no GEIR has is listed with its type, state,
+   (`pendingRange()`). Each other GEIR delivered the sprint its folder or file name says
+   (`sprintOfGeir()`: `CRQ12345 - Sprint - 17 - 2026/…` → Sprint 17); stories move to later
+   sprints, so they only decide when no name says it, and then by the sprint most of them are
+   in. The range starts after the last sprint delivered (Sprint 17 → from Sprint 18; a GEIR
+   planned after the current sprint does not count), or at the sprint of the document's first
+   story when there is no other GEIR, and ends at the current sprint on the board (the one
+   Azure DevOps marks `current`; without that mark, the latest whose dates contain today).
+4. Every item planned in those sprints that no GEIR has is listed with its type, state,
    sprint and assignee. Only **Closed** or **Resolved** items count: what is still open in the
-   backlog is not missing. Tasks are left out.
+   backlog is not missing. Tasks are left out. The items come from a WIQL query on the
+   sprints' iteration paths (any area path) together with `teamsettings/iterations/{id}/workitems`
+   (only the team's area paths), so a story filed under another area is not left out.
 
 **Add the missing stories** (switch "Agregar al GEIR las historias que faltan" under the list,
 `POST /api/admin/pending/add` → `addTasks()`). The user unchecks the ones not wanted; each
@@ -465,7 +469,7 @@ Every `/api` route (except login) carries `Authorization: Bearer <token>`.
 
 ```bash
 npm run typecheck   # types
-npm test            # 39 unit tests (node:test)
+npm test            # 41 unit tests (node:test)
 ```
 
 | Test | What it checks |
@@ -478,7 +482,7 @@ npm test            # 39 unit tests (node:test)
 | `email.test.ts` | MIME draft and e-mail bodies |
 | `microsoft-token.test.ts` | Token only in memory; no session on disk |
 | `numbering.test.ts` | "Yo Quiero" / "Para Que" in chronological order and numbered 1, 2, 3… after a save over gaps and after a delete, benefits kept with their task |
-| `pending.test.ts` | Sprint order, task → parent story, range from the sprint after the other GEIRs to the current sprint, year folder from the link, only Closed / Resolved stories that no GEIR has |
+| `pending.test.ts` | Sprint order, task → parent story, sprint of each other GEIR from its folder name, range from the sprint after them to the current sprint (board mark first), year folder from the link, only Closed / Resolved stories that no GEIR has |
 | `upload.test.ts` | SharePoint upload: small file in one request, large jar in 8 MB parts, size checked; front end detected by `buildprod` |
 | `build.test.ts` | Projects per commit, only the GEIR's commits, `app-core` without rebuilding everything, order, jar from the pom (assembly / shade / finalName), project README or root `cd … && mvn`, Deploy folder, valid branches |
 

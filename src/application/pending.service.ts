@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { BacklogItem, MissingStory, Sprint, geirStories, missingStories, pendingRange, sprintRange } from '../domain/admin/pending';
+import { AzureAuthError } from '../infrastructure/azure-devops/azure-devops.client';
 import { DocumentLocation, isWorkbookFile, searchRoot } from '../infrastructure/microsoft/onedrive-files.client';
 import { MOCK, UserError, azure, loadDocument, locate, readDocument, withMicrosoft } from './geir.service';
 import { Session } from './session';
@@ -14,7 +15,7 @@ export interface PendingResult {
     current: string;
     inGeir: number; // stories of the GEIR
     /** The other GEIRs of the year folder, with how many tasks each has. */
-    others: { folder: string; files: { name: string; tasks: number }[] };
+    others: { folder: string; files: { name: string; tasks: number; sprint: string }[] };
     missing: MissingStory[];
     warnings: string[];
 }
@@ -58,7 +59,7 @@ export async function pendingStories(session: Session, input: string): Promise<P
     const range = pendingRange(
         sprints,
         stories.map(pathOf),
-        others.files.map((f) => geirStories(f.ids, known).map(pathOf)),
+        others.files.map((f) => ({ where: f.where, paths: geirStories(f.ids, known).map(pathOf) })),
         new Date().toISOString().slice(0, 10)
     );
     if (!range) {
@@ -81,7 +82,10 @@ export async function pendingStories(session: Session, input: string): Promise<P
         coveredUpTo: range.coveredUpTo?.name ?? '',
         current: range.current.name,
         inGeir: stories.length,
-        others: { folder: others.folder, files: others.files.map((f) => ({ name: f.name, tasks: f.ids.length })) },
+        others: {
+            folder: others.folder,
+            files: others.files.map((f, i) => ({ name: f.name, tasks: f.ids.length, sprint: range.covers[i]?.name ?? '' }))
+        },
         missing: missingStories(range.sprints, items, present),
         warnings
     };
@@ -89,6 +93,8 @@ export async function pendingStories(session: Session, input: string): Promise<P
 
 interface OtherGeir {
     name: string;
+    /** Path below the year folder (folders and file name): it usually says the sprint. */
+    where: string;
     ids: string[];
 }
 
@@ -102,7 +108,7 @@ async function otherGeirs(
     warnings: string[]
 ): Promise<{ folder: string; files: OtherGeir[] }> {
     let folder: string;
-    let found: { name: string; location: DocumentLocation }[];
+    let found: { name: string; where: string; location: DocumentLocation }[];
     try {
         if (location.kind === 'local') {
             ({ folder, found } = localGeirsAround(location.filePath));
@@ -111,6 +117,7 @@ async function otherGeirs(
             folder = `${new URL(around.siteUrl).origin}${around.folder}`;
             found = around.files.map((serverRelativePath) => ({
                 name: path.posix.basename(serverRelativePath),
+                where: serverRelativePath.slice(around.folder.length),
                 location: { kind: 'sharepoint', siteUrl: around.siteUrl, serverRelativePath }
             }));
         }
@@ -131,7 +138,7 @@ async function otherGeirs(
             } catch {
                 continue; // not a GEIR
             }
-            files.push({ name: file.name, ids: tasks.map((t) => t.id) });
+            files.push({ name: file.name, where: file.where, ids: tasks.map((t) => t.id) });
         } catch (error: any) {
             warnings.push(`No se pudo leer ${file.name}: ${error.message}`);
         }
@@ -143,7 +150,7 @@ async function otherGeirs(
 function localGeirsAround(filePath: string, limit = 120) {
     const self = path.resolve(filePath).toLowerCase();
     const root = searchRoot(path.resolve(filePath), 1);
-    const found: { name: string; location: DocumentLocation }[] = [];
+    const found: { name: string; where: string; location: DocumentLocation }[] = [];
     const walk = (folder: string, level: number) => {
         let entries: fs.Dirent[];
         try {
@@ -157,7 +164,7 @@ function localGeirsAround(filePath: string, limit = 120) {
                 return;
             }
             if (entry.isFile() && isWorkbookFile(entry.name) && full.toLowerCase() !== self) {
-                found.push({ name: entry.name, location: { kind: 'local', filePath: full } });
+                found.push({ name: entry.name, where: path.relative(root, full), location: { kind: 'local', filePath: full } });
             } else if (entry.isDirectory() && level < 3 && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
                 walk(full, level + 1);
             }
@@ -179,16 +186,26 @@ async function azureReader(session: Session): Promise<Reader> {
         items: (ids) => (ids.length ? client.backlogItems(ids) : Promise.resolve([])),
         sprints: () => client.teamSprints(),
         async sprintItems(sprints) {
-            const ids: string[] = [];
+            // The sprint API only lists the team's area paths; the query finds every story of
+            // those sprints, whatever its area. Both together, so none is left out.
+            const ids = new Set<string>();
+            let queried = false;
+            try {
+                (await client.sprintItemIdsByQuery(sprints)).forEach((id) => ids.add(id));
+                queried = true;
+            } catch (error) {
+                if (error instanceof AzureAuthError) {
+                    throw error;
+                }
+            }
             for (const sprint of sprints) {
                 const found = await client.sprintItemIds(sprint);
-                if (found === null) {
-                    // Server without the sprint API: one query for every sprint instead.
+                if (found === null && !queried) {
                     return client.sprintItemIdsByQuery(sprints);
                 }
-                ids.push(...found);
+                (found ?? []).forEach((id) => ids.add(id));
             }
-            return ids;
+            return [...ids];
         }
     };
 }

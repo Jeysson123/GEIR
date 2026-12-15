@@ -52,7 +52,7 @@ git-ignored and applied on top of `config/geir.config.json`.
 - **A failure never loses the document.** The original goes to the recycle bin only after the
   copy has been modified.
 
-Stack: Node.js, Express, TypeScript, React, Playwright, Microsoft Graph. `npm test` runs 39 unit
+Stack: Node.js, Express, TypeScript, React, Playwright, Microsoft Graph. `npm test` runs 41 unit
 tests.
 
 Everything else (layers, files, flows, security, configuration, API and deployment):

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BacklogItem, Sprint, geirStories, missingStories, orderSprints, pendingRange, sprintRange } from '../../src/domain/admin/pending';
+import { BacklogItem, Sprint, currentSprintIndex, geirStories, missingStories, orderSprints, pendingRange, sprintNumberIn, sprintRange } from '../../src/domain/admin/pending';
 import { searchRoot } from '../../src/infrastructure/microsoft/onedrive-files.client';
 
 const sprint = (n: number, startDate = `2026-${String(n).padStart(2, '0')}-01`): Sprint => ({
@@ -81,7 +81,8 @@ test('busca desde el sprint siguiente al último que cubren los otros GEIR hasta
     const today = twoWeeks(24).startDate; // estamos en el sprint 24
     const p = (n: number) => `Proyecto\\Sprint ${n}`;
 
-    const range = pendingRange(sprints, [p(17), p(18)], [[p(10)], [p(16), p(17)], [p(25)]], today);
+    const geir = (where: string, ...paths: string[]) => ({ where, paths });
+    const range = pendingRange(sprints, [p(17), p(18)], [geir('a.xlsx', p(10)), geir('b.xlsx', p(16), p(17)), geir('c.xlsx', p(25))], today);
     assert.equal(range?.coveredUpTo?.name, 'Sprint 17', 'el GEIR del sprint 25 (planificado) no cuenta');
     assert.equal(range?.current.name, 'Sprint 24');
     assert.deepEqual(range?.sprints.map((s) => s.name), ['Sprint 18', 'Sprint 19', 'Sprint 20', 'Sprint 21', 'Sprint 22', 'Sprint 23', 'Sprint 24']);
@@ -89,6 +90,37 @@ test('busca desde el sprint siguiente al último que cubren los otros GEIR hasta
     const alone = pendingRange(sprints, [p(20), p(21)], [], today);
     assert.deepEqual([alone?.first.name, alone?.last.name, alone?.coveredUpTo], ['Sprint 20', 'Sprint 24', null]);
     assert.equal(pendingRange(sprints, [], [], today), null, 'sin GEIR ni historias no hay desde dónde empezar');
+});
+
+test('el sprint de otro GEIR sale del nombre de su carpeta, aunque sus historias se movieran a sprints posteriores', () => {
+    const sprints = Array.from({ length: 11 }, (_, i) => ({ ...sprint(15 + i), name: `Sprint ${15 + i} - 2026` }));
+    const today = sprints[8].startDate; // Sprint 23
+    const p = (n: number) => `Proyecto\\Sprint ${n}`;
+    assert.equal(sprintNumberIn('CRQ12345 - Sprint - 17 - 2026'), 17);
+    assert.equal(sprintNumberIn('CRQ10001 - Sprint 3-2026'), 3);
+    assert.equal(sprintNumberIn('N - sprint N - Equipo'), null);
+
+    const range = pendingRange(
+        sprints,
+        [p(21)],
+        [
+            { where: '/CRQ12345 - Sprint - 17 - 2026/GEIR.xlsx', paths: [p(17), p(19), p(20)] },
+            { where: '/CRQ12000 - Sprint - 16 - 2026/sub/GEIR.xlsx', paths: [p(16)] },
+            { where: '/N - sprint N - Scripting/plantilla.xlsx', paths: [p(15), p(16), p(16)] }
+        ],
+        today
+    );
+    assert.equal(range?.coveredUpTo?.name, 'Sprint 17 - 2026', 'historias movidas al 19 y 20 no cuentan');
+    assert.deepEqual(range?.covers.map((s) => s?.name), ['Sprint 17 - 2026', 'Sprint 16 - 2026', 'Sprint 16 - 2026']);
+    assert.equal(range?.first.name, 'Sprint 18 - 2026');
+    assert.equal(range?.last.name, 'Sprint 23 - 2026');
+});
+
+test('el sprint actual es el que Azure DevOps marca como current, y si comparten día, el más nuevo', () => {
+    const a = { ...sprint(1), startDate: '2026-01-01', finishDate: '2026-01-15' };
+    const b = { ...sprint(2), startDate: '2026-01-15', finishDate: '2026-01-29' };
+    assert.equal(currentSprintIndex([a, b], '2026-01-15'), 1);
+    assert.equal(currentSprintIndex([{ ...a, timeFrame: 'current' }, b], '2026-01-20'), 0);
 });
 
 test('los otros GEIR se buscan en la carpeta del año del enlace', () => {

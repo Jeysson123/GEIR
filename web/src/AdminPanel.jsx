@@ -263,7 +263,7 @@ export default class AdminPanel extends React.Component {
                     {p.others.files.length ? (
                         <span>
                             Tampoco se listan las que ya están en {p.others.files.length === 1 ? 'el otro GEIR' : 'los otros ' + p.others.files.length + ' GEIR'}{' '}
-                            del año ({p.others.folder}): {p.others.files.map((f) => f.name + ' (' + f.tasks + ')').join(', ')}.
+                            del año ({p.others.folder}): {p.others.files.map((f) => f.name + ' (' + (f.sprint ? f.sprint + ', ' : '') + f.tasks + (f.tasks === 1 ? ' tarea' : ' tareas') + ')').join(', ')}.
                         </span>
                     ) : (
                         <span>No se encontraron otros GEIR del año{p.others.folder ? ' en ' + p.others.folder : ''}.</span>

@@ -307,7 +307,8 @@ export class AzureDevOpsClient {
             name: String(it.name ?? ''),
             path: String(it.path ?? ''),
             startDate: date(it.attributes?.startDate),
-            finishDate: date(it.attributes?.finishDate)
+            finishDate: date(it.attributes?.finishDate),
+            timeFrame: String(it.attributes?.timeFrame ?? '')
         }));
     }
 

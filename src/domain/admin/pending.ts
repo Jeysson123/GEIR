@@ -12,6 +12,8 @@ export interface Sprint {
     path: string; // iteration path, e.g. "Project\\Team Sprint 20 - 2026"
     startDate: string; // YYYY-MM-DD, '' when the sprint has no dates
     finishDate: string;
+    /** Azure DevOps' own mark: 'past', 'current' or 'future' ('' when it does not say). */
+    timeFrame?: string;
 }
 
 /** What GEIR needs to know about a work item to place it and list it. */
@@ -85,10 +87,20 @@ export function sprintRange(
 
 /**
  * The team's current sprint on the board: the one whose dates contain `today`; otherwise the
- * last one already started; otherwise the last one. Index in `ordered`.
+ * last one already started; otherwise the last one. Index in `ordered`. Azure DevOps' own "current" mark wins over the dates.
  */
 export function currentSprintIndex(ordered: Sprint[], today: string): number {
-    const inside = ordered.findIndex((s) => s.startDate && s.finishDate && s.startDate <= today && today <= s.finishDate);
+    const marked = ordered.findIndex((s) => (s.timeFrame ?? '').toLowerCase() === 'current');
+    if (marked >= 0) {
+        return marked;
+    }
+    // When two sprints share a day (one ends as the next starts), the later one is current.
+    let inside = -1;
+    ordered.forEach((s, i) => {
+        if (s.startDate && s.finishDate && s.startDate <= today && today <= s.finishDate) {
+            inside = i;
+        }
+    });
     if (inside >= 0) {
         return inside;
     }
@@ -101,31 +113,91 @@ export function currentSprintIndex(ordered: Sprint[], today: string): number {
     return started >= 0 ? started : ordered.length - 1;
 }
 
+/** The sprint number a name mentions: "CRQ12345 - Sprint - 17 - 2026" → 17. Null when none. */
+export function sprintNumberIn(name: string): number | null {
+    const match = /sprint\D{0,5}?(\d{1,3})(?!\d)/i.exec(name);
+    return match ? Number(match[1]) : null;
+}
+
+const yearIn = (name: string) => /(?:^|\D)((?:19|20)\d{2})(?!\d)/.exec(name)?.[1] ?? '';
+
+/** One other GEIR of the year: where it is (folders and file name) and its stories' sprints. */
+export interface OtherGeirSprints {
+    where: string;
+    paths: string[];
+}
+
+/**
+ * The sprint another GEIR delivered, as an index in `ordered` (-1 when unknown). The sprint
+ * its folder or file name says comes first ("CRQ12345 - Sprint - 17 - 2026/…" → Sprint 17),
+ * nearest name first; stories move to later sprints, so they only decide when no name says
+ * it, and then by the sprint most of them are in.
+ */
+export function sprintOfGeir(ordered: Sprint[], other: OtherGeirSprints): number {
+    const parts = other.where.split(/[\\/]/).filter(Boolean).reverse();
+    for (const part of parts) {
+        const n = sprintNumberIn(part.replace(/\.xls[xm]?$/i, ''));
+        if (n === null) {
+            continue;
+        }
+        const year = yearIn(part);
+        const named = ordered
+            .map((s, i) => ({ s, i }))
+            .filter(({ s }) => sprintNumberIn(s.name) === n || sprintNumberIn(s.path.split('\\').pop() ?? '') === n);
+        const sameYear = named.filter(({ s }) => year && (yearIn(s.name) === year || yearIn(s.path) === year));
+        const pick = (sameYear.length ? sameYear : named).pop();
+        if (pick) {
+            return pick.i;
+        }
+    }
+    const count = new Map<number, number>();
+    for (const p of other.paths) {
+        const i = ordered.findIndex((s) => same(s.path, p));
+        if (i >= 0) {
+            count.set(i, (count.get(i) ?? 0) + 1);
+        }
+    }
+    let best = -1;
+    count.forEach((n, i) => {
+        if (best < 0 || n > count.get(best)! || (n === count.get(best) && i > best)) {
+            best = i;
+        }
+    });
+    return best;
+}
+
 /**
  * Sprints to search for a GEIR: every sprint no GEIR of the year has delivered yet, up to the
- * current sprint on the board. It starts after the last sprint the other GEIRs cover (e.g.
+ * current sprint on the board. It starts after the last sprint the other GEIRs delivered (e.g.
  * CRQ… Sprint 17 → from Sprint 18) and ends at the current sprint (e.g. Sprint 24). With no
  * other GEIR it starts at the sprint of the document's first story.
- * `docPaths` are the iteration paths of the document's stories in document order;
- * `otherPaths` one list per other GEIR. Null when there is nothing to start from.
+ * `docPaths` are the iteration paths of the document's stories in document order.
+ * `covers` has, for each other GEIR, the sprint it delivered (null when unknown). Null when
+ * there is nothing to start from.
  */
 export function pendingRange(
     sprints: Sprint[],
     docPaths: string[],
-    otherPaths: string[][],
+    others: OtherGeirSprints[],
     today: string
-): { sprints: Sprint[]; first: Sprint; last: Sprint; coveredUpTo: Sprint | null; current: Sprint } | null {
+): {
+    sprints: Sprint[];
+    first: Sprint;
+    last: Sprint;
+    coveredUpTo: Sprint | null;
+    current: Sprint;
+    covers: (Sprint | null)[];
+} | null {
     const ordered = orderSprints(sprints);
     if (!ordered.length) {
         return null;
     }
     const position = (p: string) => ordered.findIndex((s) => same(s.path, p));
     const current = currentSprintIndex(ordered, today);
+    const covers = others.map((other) => sprintOfGeir(ordered, other));
     let covered = -1;
-    for (const paths of otherPaths) {
-        const found = paths.map(position).filter((i) => i >= 0);
+    for (const end of covers) {
         // A GEIR of a future sprint (planned ahead) does not move the start.
-        const end = found.length ? Math.max(...found) : -1;
         if (end >= 0 && end <= current) {
             covered = Math.max(covered, end);
         }
@@ -145,7 +217,8 @@ export function pendingRange(
         first: ordered[from],
         last: ordered[to],
         coveredUpTo: covered >= 0 ? ordered[covered] : null,
-        current: ordered[current]
+        current: ordered[current],
+        covers: covers.map((i) => (i >= 0 ? ordered[i] : null))
     };
 }
 
