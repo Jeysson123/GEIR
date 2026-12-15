@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BacklogItem, Sprint, currentSprintIndex, geirStories, missingStories, orderSprints, pendingRange, sprintNumberIn, sprintRange } from '../../src/domain/admin/pending';
 import { searchRoot } from '../../src/infrastructure/microsoft/onedrive-files.client';
+import { sameGeir } from '../../src/application/pending.service';
 
 const sprint = (n: number, startDate = `2026-${String(n).padStart(2, '0')}-01`): Sprint => ({
     id: `s${n}`,
@@ -131,4 +132,10 @@ test('los otros GEIR se buscan en la carpeta del año del enlace', () => {
     assert.equal(searchRoot(`${lib}/Cambios/CRQ1/N - GEIR.xlsx`, 3, 2026), `${lib}/Cambios`, 'sin año: la carpeta de arriba');
     assert.equal(searchRoot(`${lib}/Cambios/N - GEIR.xlsx`, 3, 2026), `${lib}/Cambios`, 'nunca toda la biblioteca');
     assert.equal(searchRoot('C:\\GEIR\\2026\\CRQ1\\N - GEIR.xlsx', 1, 2026), 'C:\\GEIR\\2026');
+});
+
+test('una copia de este mismo GEIR no cuenta como otro GEIR', () => {
+    assert.equal(sameGeir(['1', '2', '3', '4'], ['1', '2', '9']), true, 'tiene la mitad de sus tareas');
+    assert.equal(sameGeir(['1', '2', '3', '4'], ['1', '9']), false);
+    assert.equal(sameGeir([], ['1']), false);
 });

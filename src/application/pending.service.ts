@@ -48,7 +48,7 @@ export async function pendingStories(session: Session, input: string): Promise<P
 
     // 2. The other GEIRs of the year: what they have is not missing, and the sprints they
     //    cover are already delivered.
-    const others = await otherGeirs(session, location, warnings);
+    const others = await otherGeirs(session, location, taskIds, warnings);
     const otherIds = [...new Set(others.files.flatMap((f) => f.ids))];
     await withParents(otherIds);
     const present = new Set([...taskIds, ...stories, ...otherIds, ...geirStories(otherIds, known)]);
@@ -105,6 +105,7 @@ interface OtherGeir {
 async function otherGeirs(
     session: Session,
     location: DocumentLocation,
+    ownIds: string[],
     warnings: string[]
 ): Promise<{ folder: string; files: OtherGeir[] }> {
     let folder: string;
@@ -138,12 +139,29 @@ async function otherGeirs(
             } catch {
                 continue; // not a GEIR
             }
-            files.push({ name: file.name, where: file.where, ids: tasks.map((t) => t.id) });
+            const ids = tasks.map((t) => t.id);
+            if (sameGeir(ownIds, ids)) {
+                continue; // this GEIR itself (another link to it) or a copy of it
+            }
+            files.push({ name: file.name, where: file.where, ids });
         } catch (error: any) {
             warnings.push(`No se pudo leer ${file.name}: ${error.message}`);
         }
     }
     return { folder, files };
+}
+
+/**
+ * True when a workbook of the folder is this same GEIR, reached by another link, or a copy of
+ * it: it has at least half of this GEIR's tasks. It must not count as another GEIR, or its
+ * own folder name would mark this GEIR's sprints as delivered.
+ */
+export function sameGeir(ownIds: string[], ids: string[]): boolean {
+    if (!ownIds.length || !ids.length) {
+        return false;
+    }
+    const theirs = new Set(ids);
+    return ownIds.filter((id) => theirs.has(id)).length * 2 >= ownIds.length;
 }
 
 /** Same rule as geirFilesAround, on disk: the year folder above the document, three levels down. */

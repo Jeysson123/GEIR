@@ -325,7 +325,7 @@ export class OneDriveFilesClient {
                 const url = String(file.ServerRelativeUrl ?? '');
                 if (
                     isWorkbookFile(String(file.Name ?? '')) &&
-                    url.toLowerCase() !== serverRelativePath.toLowerCase() &&
+                    !samePath(url, serverRelativePath) &&
                     files.length < limit
                 ) {
                     files.push(url);
@@ -402,6 +402,19 @@ export function isWorkbookFile(name: string): boolean {
 
 function depthOf(p: string): number {
     return p.split(/[\\/]/).filter(Boolean).length;
+}
+
+/** Same file, whatever the encoding or case of either path (%20, %C3%B1…). */
+function samePath(a: string, b: string): boolean {
+    const plain = (p: string) => {
+        try {
+            p = decodeURIComponent(p);
+        } catch {
+            /* already plain */
+        }
+        return p.replace(/\/+$/, '').toLowerCase();
+    };
+    return plain(a) === plain(b);
 }
 
 /**

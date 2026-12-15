@@ -232,8 +232,10 @@ removes its rows and blocks from the 4 sheets and renumbers the rest 1, 2, 3….
    year folder above it (e.g. `…/Cambios/2026`, the current year first); without one, the folder
    that holds the document's folder, never the top of the library. `geirFilesAround()` lists
    every Excel file there, three levels down, and each one is opened: the ones without the GEIR
-   sheets (plans, evidences) are skipped, so a GEIR may have any name. Their tasks and stories
-   count as present.
+   sheets (plans, evidences) are skipped, so a GEIR may have any name. The document itself
+   (another link to it) and its copies, any workbook with at least half of its tasks
+   (`sameGeir()`), are skipped too: otherwise its own folder name would mark its sprints as
+   delivered. The tasks and stories of the rest count as present.
 3. The team's sprints (`AZURE_TEAM`; empty = the project's default team) are put in date order
    (`pendingRange()`). Each other GEIR delivered the sprint its folder or file name says
    (`sprintOfGeir()`: `CRQ12345 - Sprint - 17 - 2026/…` → Sprint 17); stories move to later
@@ -469,7 +471,7 @@ Every `/api` route (except login) carries `Authorization: Bearer <token>`.
 
 ```bash
 npm run typecheck   # types
-npm test            # 41 unit tests (node:test)
+npm test            # 42 unit tests (node:test)
 ```
 
 | Test | What it checks |
@@ -482,7 +484,7 @@ npm test            # 41 unit tests (node:test)
 | `email.test.ts` | MIME draft and e-mail bodies |
 | `microsoft-token.test.ts` | Token only in memory; no session on disk |
 | `numbering.test.ts` | "Yo Quiero" / "Para Que" in chronological order and numbered 1, 2, 3… after a save over gaps and after a delete, benefits kept with their task |
-| `pending.test.ts` | Sprint order, task → parent story, sprint of each other GEIR from its folder name, range from the sprint after them to the current sprint (board mark first), year folder from the link, only Closed / Resolved stories that no GEIR has |
+| `pending.test.ts` | Sprint order, task → parent story, sprint of each other GEIR from its folder name, range from the sprint after them to the current sprint (board mark first), a copy of the GEIR is not another GEIR, year folder from the link, only Closed / Resolved stories that no GEIR has |
 | `upload.test.ts` | SharePoint upload: small file in one request, large jar in 8 MB parts, size checked; front end detected by `buildprod` |
 | `build.test.ts` | Projects per commit, only the GEIR's commits, `app-core` without rebuilding everything, order, jar from the pom (assembly / shade / finalName), project README or root `cd … && mvn`, Deploy folder, valid branches |
 

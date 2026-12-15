@@ -58,7 +58,7 @@ fs.writeFileSync(
         '@echo off',
         'rem GEIR: inicia el servidor en http://localhost:4300',
         'cd /d "%~dp0"',
-        'node src\\app\\server.js',
+        'node src\\server\\server.js',
         'pause',
         ''
     ].join('\r\n')
