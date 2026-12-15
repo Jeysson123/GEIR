@@ -970,7 +970,7 @@ export default class AdminPanel extends React.Component {
                             <b>Ver historias que faltan en el GEIR</b>
                             <span className="muted small">
                                 {' '}
-                                · las de los sprints desde el de la primera historia del GEIR hasta el de la última
+                                · las de los sprints desde el siguiente al último deploy hasta el sprint actual del board
                             </span>
                         </span>
                         {this.state.pending && this.state.showPending && !this.state.pendingBusy ? (
