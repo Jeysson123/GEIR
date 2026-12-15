@@ -59,7 +59,7 @@ export async function pendingStories(session: Session, input: string): Promise<P
     const range = pendingRange(
         sprints,
         stories.map(pathOf),
-        others.files.map((f) => ({ where: f.where, paths: geirStories(f.ids, known).map(pathOf) })),
+        others.files.map((f) => ({ where: f.where, created: f.created, paths: geirStories(f.ids, known).map(pathOf) })),
         new Date().toISOString().slice(0, 10)
     );
     if (!range) {
@@ -71,7 +71,7 @@ export async function pendingStories(session: Session, input: string): Promise<P
     }
     for (const where of range.unmatched) {
         warnings.push(
-            `"${where}" dice un sprint que el board no tiene, así que no se tomó como deploy. ` +
+            `"${where}" dice un sprint que no cuadra con el board ni con el orden de los CRQ, así que no se tomó como deploy. ` +
                 `Sprints del board: ${sprints.slice(-6).map((s) => s.name).join(', ')}.`
         );
     }
@@ -101,6 +101,8 @@ interface OtherGeir {
     name: string;
     /** Path below the year folder (folders and file name): it usually says the sprint. */
     where: string;
+    /** When the file was created (YYYY-MM-DD, '' when unknown): picks the year of its sprint. */
+    created: string;
     ids: string[];
 }
 
@@ -115,16 +117,17 @@ async function otherGeirs(
     warnings: string[]
 ): Promise<{ folder: string; files: OtherGeir[] }> {
     let folder: string;
-    let found: { name: string; where: string; location: DocumentLocation }[];
+    let found: { name: string; where: string; created: string; location: DocumentLocation }[];
     try {
         if (location.kind === 'local') {
             ({ folder, found } = localGeirsAround(location.filePath));
         } else {
             const around = await withMicrosoft(session, (client) => client.geirFilesAround(location));
             folder = `${new URL(around.siteUrl).origin}${around.folder}`;
-            found = around.files.map((serverRelativePath) => ({
+            found = around.files.map((serverRelativePath, i) => ({
                 name: path.posix.basename(serverRelativePath),
                 where: serverRelativePath.slice(around.folder.length),
+                created: around.created[i] ?? '',
                 location: { kind: 'sharepoint', siteUrl: around.siteUrl, serverRelativePath }
             }));
         }
@@ -149,7 +152,7 @@ async function otherGeirs(
             if (sameGeir(ownIds, ids)) {
                 continue; // this GEIR itself (another link to it) or a copy of it
             }
-            files.push({ name: file.name, where: file.where, ids });
+            files.push({ name: file.name, where: file.where, created: file.created, ids });
         } catch (error: any) {
             warnings.push(`No se pudo leer ${file.name}: ${error.message}`);
         }
@@ -174,7 +177,7 @@ export function sameGeir(ownIds: string[], ids: string[]): boolean {
 function localGeirsAround(filePath: string, limit = 120) {
     const self = path.resolve(filePath).toLowerCase();
     const root = searchRoot(path.resolve(filePath), 1);
-    const found: { name: string; where: string; location: DocumentLocation }[] = [];
+    const found: { name: string; where: string; created: string; location: DocumentLocation }[] = [];
     const walk = (folder: string, level: number) => {
         let entries: fs.Dirent[];
         try {
@@ -188,7 +191,14 @@ function localGeirsAround(filePath: string, limit = 120) {
                 return;
             }
             if (entry.isFile() && isWorkbookFile(entry.name) && full.toLowerCase() !== self) {
-                found.push({ name: entry.name, where: path.relative(root, full), location: { kind: 'local', filePath: full } });
+                let created = '';
+                try {
+                    const stat = fs.statSync(full);
+                    created = (stat.birthtimeMs ? stat.birthtime : stat.mtime).toISOString().slice(0, 10);
+                } catch {
+                    /* no date */
+                }
+                found.push({ name: entry.name, where: path.relative(root, full), created, location: { kind: 'local', filePath: full } });
             } else if (entry.isDirectory() && level < 3 && !entry.name.startsWith('.') && entry.name !== 'node_modules') {
                 walk(full, level + 1);
             }

@@ -148,3 +148,35 @@ test('el número de un sprint del board aunque no diga "Sprint"', () => {
     assert.equal(range?.first.name, 'S18');
     assert.deepEqual(range?.unmatched, ['CRQ2 - Sprint - 40/G.xlsx']);
 });
+
+test('un "Sprint 24" creado a inicio de año es el del año pasado, no el actual', () => {
+    const sprints = [
+        { ...sprint(24), name: 'Equipo Sprint 24 - 2025', path: 'P\\Equipo Sprint 24 - 2025', startDate: '2025-12-01', finishDate: '2025-12-14' },
+        ...[3, 17, 18, 23, 24].map((n, i) => ({ ...sprint(n), name: `Equipo Sprint ${n} - 2026`, path: `P\\Equipo Sprint ${n} - 2026`, startDate: ['2026-02-01', '2026-08-15', '2026-09-01', '2026-11-15', '2026-12-01'][i], finishDate: ['2026-02-14', '2026-08-31', '2026-09-14', '2026-11-30', '2026-12-31'][i] }))
+    ];
+    const range = pendingRange(
+        sprints,
+        ['P\\Equipo Sprint 24 - 2026'],
+        [
+            { where: 'CRQ1 - Sprint 24/GEIR.xlsx', paths: [], created: '2026-01-08' },
+            { where: 'CRQ2 - Sprint - 17 - 2026/GEIR.xlsx', paths: [], created: '2026-08-30' },
+            { where: 'CRQ3 - Sprint 3-2026/GEIR.xlsx', paths: [], created: '2026-02-12' }
+        ],
+        '2026-12-15'
+    );
+    assert.deepEqual(range?.covers.map((s) => s?.name), ['Equipo Sprint 24 - 2025', 'Equipo Sprint 17 - 2026', 'Equipo Sprint 3 - 2026']);
+    assert.deepEqual(range?.sprints.map((s) => s.name), ['Equipo Sprint 18 - 2026', 'Equipo Sprint 23 - 2026', 'Equipo Sprint 24 - 2026']);
+    const without = pendingRange(sprints.slice(1), ['P\\Equipo Sprint 24 - 2026'], [{ where: 'CRQ1 - Sprint 24/GEIR.xlsx', paths: [], created: '2026-01-08' }], '2026-12-15');
+    assert.deepEqual(without?.unmatched, ['CRQ1 - Sprint 24/GEIR.xlsx'], 'sin el sprint del año pasado en el board: aviso, no deploy');
+    const late = pendingRange(
+        sprints.slice(1),
+        ['P\\Equipo Sprint 24 - 2026'],
+        [
+            { where: 'CRQ13000 - Sprint 24/GEIR.xlsx', paths: [], created: '2026-12-01' },
+            { where: 'CRQ21000 - Sprint - 17 - 2026/GEIR.xlsx', paths: [] }
+        ],
+        '2026-12-15'
+    );
+    assert.equal(late?.first.name, 'Equipo Sprint 18 - 2026', 'un CRQ más viejo no es un deploy más nuevo');
+    assert.deepEqual(late?.unmatched, ['CRQ13000 - Sprint 24/GEIR.xlsx']);
+});

@@ -304,10 +304,11 @@ export class OneDriveFilesClient {
     async geirFilesAround(
         loc: Extract<DocumentLocation, { kind: 'sharepoint' }>,
         limit = 120
-    ): Promise<{ siteUrl: string; folder: string; files: string[] }> {
+    ): Promise<{ siteUrl: string; folder: string; files: string[]; created: string[] }> {
         const { siteUrl, serverRelativePath } = await this.normalize(loc);
         const root = searchRoot(serverRelativePath, depthOf(new URL(siteUrl).pathname) + 1);
         const files: string[] = [];
+        const created: string[] = []; // YYYY-MM-DD of each file, same order
         const walk = async (folder: string, level: number) => {
             if (files.length >= limit) {
                 return;
@@ -316,7 +317,7 @@ export class OneDriveFilesClient {
                 siteUrl,
                 'GET',
                 `/_api/web/GetFolderByServerRelativePath(decodedurl='${odataPath(folder)}')` +
-                    '?$expand=Files,Folders&$select=Files/Name,Files/ServerRelativeUrl,Folders/Name,Folders/ServerRelativeUrl'
+                    '?$expand=Files,Folders&$select=Files/Name,Files/ServerRelativeUrl,Files/TimeCreated,Folders/Name,Folders/ServerRelativeUrl'
             );
             if (res.status !== 200) {
                 return;
@@ -329,6 +330,7 @@ export class OneDriveFilesClient {
                     files.length < limit
                 ) {
                     files.push(url);
+                    created.push(String(file.TimeCreated ?? '').slice(0, 10));
                 }
             }
             if (level < 3) {
@@ -341,7 +343,7 @@ export class OneDriveFilesClient {
             }
         };
         await walk(root, 0);
-        return { siteUrl, folder: root, files };
+        return { siteUrl, folder: root, files, created };
     }
 
     /** Size in bytes of a file in OneDrive, or null when it is not there. */

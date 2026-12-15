@@ -138,7 +138,12 @@ const yearIn = (name: string) => /(?:^|\D)((?:19|20)\d{2})(?!\d)/.exec(name)?.[1
 export interface OtherGeirSprints {
     where: string;
     paths: string[];
+    /** When the GEIR file was created (YYYY-MM-DD); '' or absent when unknown. */
+    created?: string;
 }
+
+const DAY = 86400000;
+const days = (a: string, b: string) => (Date.parse(a) - Date.parse(b)) / DAY;
 
 /**
  * The sprint another GEIR deployed, as an index in `ordered` (-1 when none, -2 when its name says a sprint the board does not have): the sprint its
@@ -158,7 +163,18 @@ export function sprintOfGeir(ordered: Sprint[], other: OtherGeirSprints): number
             .map((s, i) => ({ s, i }))
             .filter(({ s }) => boardSprintNumber(s.name) === n || boardSprintNumber(s.path.split('\\').pop() ?? '') === n);
         const sameYear = named.filter(({ s }) => year && (yearIn(s.name) === year || yearIn(s.path) === year));
-        const pick = (sameYear.length ? sameYear : named).pop();
+        let candidates = sameYear.length ? sameYear : named;
+        const created = other.created ?? '';
+        if (created && !Number.isNaN(Date.parse(created))) {
+            // A GEIR is written around its deploy: never months before its sprint starts (a
+            // "Sprint 24" GEIR made in January is last year's Sprint 24), and the closest one wins.
+            const start = (s: Sprint) => s.startDate || s.finishDate;
+            candidates = candidates
+                .filter(({ s }) => !start(s) || days(start(s), created) <= 45)
+                .sort((a, b) => Math.abs(days(start(a.s) || created, created)) - Math.abs(days(start(b.s) || created, created)))
+                .reverse();
+        }
+        const pick = candidates[candidates.length - 1];
         // The name says a sprint the board does not have: reported, never guessed.
         return pick ? pick.i : -2;
     }
@@ -196,6 +212,14 @@ export function pendingRange(
     const position = (p: string) => ordered.findIndex((s) => same(s.path, p));
     const current = currentSprintIndex(ordered, today);
     const covers = others.map((other) => sprintOfGeir(ordered, other));
+    // Change numbers grow over time: a GEIR whose CRQ is lower than another's cannot be a later
+    // deploy (CRQ13000 "Sprint 24" after CRQ21000 "Sprint 17" is a name from another year).
+    const crq = others.map((o) => Number(/CRQ\s*-?\s*(\d{3,})/i.exec(o.where)?.[1] ?? NaN));
+    covers.forEach((end, i) => {
+        if (end >= 0 && crq[i] && covers.some((other, j) => other >= 0 && crq[j] > crq[i] && other < end)) {
+            covers[i] = -2;
+        }
+    });
     let covered = -1;
     for (const end of covers) {
         // A GEIR of a future sprint (planned ahead) does not move the start.
